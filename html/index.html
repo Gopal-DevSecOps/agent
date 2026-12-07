@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>CoreGenix SOC</title>
+
+<link rel="icon" href="https://coregenix.in/wp-content/uploads/2024/01/cropped-cropped-CoreGenX-4.png">
+
+<style>
+body{
+    margin:0;
+    font-family: "Segoe UI", Arial;
+    background:#f8fafc;
+}
+
+/* NAVBAR */
+.navbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:10px 30px;
+    background:white;
+    border-bottom:1px solid #e2e8f0;
+}
+
+/* LOGO */
+.logo{
+    display:flex;
+    align-items:center;
+    gap:10px;
+}
+
+.logo img{
+    height:45px;
+}
+
+.logo-text{
+    font-size:18px;
+    font-weight:bold;
+    color:#0f172a;
+}
+
+/* MENU */
+.menu{
+    display:flex;
+    align-items:center;
+    gap:30px;
+}
+
+.menu a{
+    text-decoration:none;
+    font-weight:600;
+    color:#0f172a;
+    font-size:14px;
+    position:relative;
+}
+
+.menu a.active{
+    color:#f97316;
+}
+
+.menu a::after{
+    content:'';
+    position:absolute;
+    left:0;
+    bottom:-5px;
+    width:0%;
+    height:2px;
+    background:#f97316;
+    transition:0.3s;
+}
+
+.menu a:hover::after{
+    width:100%;
+}
+
+/* CALL */
+.call{
+    font-size:14px;
+}
+
+/* IFRAME */
+iframe{
+    width:100%;
+    height:92vh;
+    border:none;
+}
+
+/* FOOTER */
+.footer{
+    text-align:center;
+    font-size:12px;
+    padding:5px;
+    background:#020617;
+    color:#94a3b8;
+}
+</style>
+</head>
+
+<body>
+
+<div class="navbar">
+
+    <div class="logo">
+        <img src="https://coregenix.in/wp-content/uploads/2024/01/cropped-cropped-CoreGenX-4.png">
+        <div class="logo-text">CoreGeniX</div>
+    </div>
+
+    <div class="menu">
+        <a href="#" class="active" onclick="loadDash('home', this)">HOME</a>
+        <a href="#" onclick="loadDash('portfolio', this)">ADMIN</a>
+        <a href="#" onclick="loadDash('contact', this)">CONTACT</a>
+    </div>
+
+    <div class="call">
+        +91 8355958119
+    </div>
+
+</div>
+
+<iframe id="frame"></iframe>
+
+<div class="footer">
+    CoreGenix SOC • Security Monitoring Platform
+</div>
+
+<script>
+let homeURL = "/app/dashboards#/view/ff08b0d0-333c-11f1-b78a-eb674ea7fece?embed=true";
+let portfolioURL = "/app/discover";
+
+/* 🔥 IMPORTANT CHANGE */
+let socURL = "/soc/phoenix/login.html";
+
+let contactURL = "https://coregenix.in/contact-us/";
+
+/* SWITCH */
+function loadDash(type, el){
+
+    document.querySelectorAll(".menu a").forEach(a=>a.classList.remove("active"));
+    el.classList.add("active");
+
+    if(type==='home'){
+        frame.src = homeURL;
+    }
+
+    if(type==='portfolio'){
+        frame.src = portfolioURL;
+    }
+
+    if(type==='soc'){
+        frame.src = socURL;
+    }
+
+    if(type==='contact'){
+        frame.src = contactURL;
+    }
+}
+
+/* default */
+loadDash('home', document.querySelector(".menu a"));
+
+</script>
+
+</body>
+</html>

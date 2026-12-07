@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ML Incident Detail Box — prototype</title>
+<style>
+:root{
+  --bg:#0f1115;--scrim:rgba(6,10,20,.72);--panel:#1F1F1F;--panel2:#161616;--panel3:#242424;
+  --border:#2a3042;--border2:#333a4d;--text:#e4e6eb;--muted:#9aa0b0;--faint:#6b7280;
+  --accent:#EF843C;--accent-h:#d9731f;--purple:#a78bfa;
+  --crit:#f87171;--high:#fb923c;--med:#facc15;--low:#4ade80;--info:#60a5fa;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:Inter,'Segoe UI',system-ui,sans-serif;background:radial-gradient(1200px 600px at 50% -10%,#1b2030,#0f1115 60%);color:var(--text);font-size:13px;overflow:hidden}
+.screen{height:100vh;display:flex;align-items:center;justify-content:center;padding:22px}
+.box{width:1180px;max-width:100%;height:742px;max-height:100%;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 30px 90px rgba(0,0,0,.6);display:flex;flex-direction:column;overflow:hidden}
+/* header */
+.boxhead{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,#232323,#1F1F1F)}
+.sev{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:800;padding:3px 10px;border-radius:999px;letter-spacing:.04em}
+.sev i{width:6px;height:6px;border-radius:50%}
+.sev.critical{background:rgba(248,113,113,.15);color:var(--crit)}.sev.critical i{background:var(--crit)}
+.inc{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--muted)}
+.title{font-size:14px;font-weight:700;line-height:1.2}
+.spacer{flex:1}
+.btn{background:var(--panel3);border:1px solid var(--border2);border-radius:7px;padding:6px 11px;font-weight:600;font-size:11px;color:var(--text);cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-h);color:#fff}
+.btn.x{padding:6px 10px}
+/* fact strip */
+.facts{display:flex;flex-wrap:wrap;gap:8px;padding:9px 16px;border-bottom:1px solid var(--border);background:var(--panel2)}
+.fact{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);background:#1b1b1b;border:1px solid var(--border);padding:4px 9px;border-radius:6px}
+.fact b{color:var(--text);font-weight:700}
+.fact .k{color:var(--faint);text-transform:uppercase;font-size:9px;letter-spacing:.06em}
+.fact.danger b{color:var(--crit)}
+/* tabs */
+.tabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--border);background:var(--panel);flex-wrap:wrap}
+.tab{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);font-size:11.5px;font-weight:700;padding:10px 11px;cursor:pointer;white-space:nowrap}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab .n{font-size:9px;color:var(--faint);margin-left:4px}
+/* body */
+.body{flex:1;display:grid;grid-template-columns:330px 1fr;min-height:0}
+.rail{border-right:1px solid var(--border);padding:14px;overflow-y:auto;background:var(--panel2);display:flex;flex-direction:column;gap:12px}
+.content{overflow-y:auto;padding:14px;min-width:0}
+/* cards */
+.card{background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:12px 13px}
+.card h4{margin:0 0 8px;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);display:flex;align-items:center;gap:7px}
+.card h4 .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.card.purple{border-color:rgba(167,139,250,.55);box-shadow:0 0 0 1px rgba(167,139,250,.12) inset}
+.card.amber{border-color:rgba(251,146,60,.5)}
+.row{display:flex;gap:14px;padding:4px 0;font-size:12px;border-bottom:1px dashed rgba(255,255,255,.05)}
+.row:last-child{border-bottom:none}
+.row .label{color:var(--faint);min-width:132px;flex-shrink:0;font-weight:600}
+.row .val{color:var(--text);flex:1;line-height:1.55;word-break:break-word}
+.row .val.muted{color:var(--muted)}
+.row .val.amber{color:var(--med);font-weight:700}
+ul.actions{margin:4px 0 0;padding-left:17px}
+ul.actions li{font-size:12px;color:var(--muted);line-height:1.55;margin:5px 0}
+/* verdict conflict */
+.verdict{border-radius:9px;padding:11px 12px;background:linear-gradient(180deg,rgba(248,113,113,.14),rgba(248,113,113,.04));border:1px solid rgba(248,113,113,.4)}
+.verdict .top{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:var(--crit)}
+.verdict .swap{display:flex;align-items:center;gap:8px;margin-top:8px}
+.verdict .pill{font-size:10px;font-weight:800;padding:3px 9px;border-radius:6px}
+.verdict .pill.engine{background:rgba(248,113,113,.18);color:var(--crit)}
+.verdict .pill.ai{background:rgba(250,204,21,.16);color:var(--med)}
+.verdict .arrow{color:var(--faint)}
+.verdict small{display:block;color:var(--muted);font-size:10.5px;margin-top:7px;line-height:1.5}
+/* gauge + bars */
+.gauge{display:flex;align-items:flex-end;gap:10px}
+.gauge .big{font-size:34px;font-weight:800;line-height:1;color:var(--crit)}
+.gauge .unit{font-size:11px;color:var(--faint);margin-bottom:4px}
+.track{height:7px;background:#101010;border-radius:5px;overflow:hidden;border:1px solid #222}
+.track .fill{height:100%;border-radius:5px}
+.sig{display:flex;align-items:center;gap:9px;margin:7px 0;font-size:11px}
+.sig .nm{width:132px;color:var(--muted)}
+.sig .t{flex:1;height:7px;background:#101010;border-radius:5px;overflow:hidden;border:1px solid #222}
+.sig .f{height:100%;background:var(--accent);border-radius:5px}
+.sig .v{width:38px;text-align:right;font-family:ui-monospace,monospace;color:var(--text)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--panel3);border:1px solid var(--border2);color:var(--muted)}
+.chip.t{font-family:ui-monospace,monospace;color:var(--info)}
+.chip.w{color:var(--low);border-color:rgba(74,222,128,.35)}
+.chip.m{color:var(--purple);border-color:rgba(167,139,250,.35)}
+/* timeline */
+.tl{position:relative;padding-left:18px}
+.tl::before{content:"";position:absolute;left:5px;top:4px;bottom:4px;width:2px;background:var(--border)}
+.ev{position:relative;margin-bottom:14px;padding-bottom:2px}
+.ev::before{content:"";position:absolute;left:-16px;top:3px;width:9px;height:9px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
+.ev.trig::before{background:var(--crit);box-shadow:0 0 8px rgba(248,113,113,.6)}
+.ev .t{font-size:10px;color:var(--faint);font-family:ui-monospace,monospace}
+.ev .d{font-size:12px;font-weight:600;margin:1px 0 2px}
+.ev .meta{font-size:10.5px;color:var(--faint)}
+.ev pre{margin:6px 0 0;background:#0c0c0c;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:10px;line-height:1.5;color:#9fb0c9;white-space:pre-wrap;word-break:break-word;max-height:132px;overflow:auto}
+/* case */
+.lblbig{display:flex;gap:10px;margin:6px 0 12px}
+.lblbig button{flex:1;padding:16px;border-radius:9px;font-size:12px;font-weight:800;display:flex;flex-direction:column;gap:4px;align-items:center;cursor:pointer}
+.lblbig .tp{background:rgba(74,222,128,.14);border:1px solid rgba(74,222,128,.5);color:var(--low)}
+.lblbig .fp{background:rgba(248,113,113,.13);border:1px solid rgba(248,113,113,.5);color:var(--crit)}
+.lblbig span{font-size:10px;font-weight:500;opacity:.85}
+select,input,textarea{background:#141414;border:1px solid var(--border2);color:var(--text);border-radius:7px;padding:7px 9px;font:inherit;outline:none;width:100%}
+textarea{min-height:64px;resize:vertical}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.muted{color:var(--muted)}
+.stack{display:flex;flex-direction:column;gap:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px}
+.pane{display:none}.pane.active{display:block}
+.hint{font-size:10.5px;color:var(--faint);margin-top:2px}
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="box">
+
+    <!-- HEADER -->
+    <div class="boxhead">
+      <span class="sev critical"><i></i>CRITICAL</span>
+      <span class="inc">INC-386FBCC1</span>
+      <div>
+        <div class="title">UEBA on HQ-AD-01: host contacted new destination</div>
+        <div class="hint" style="margin:0">UEBA_ANOMALY &middot; 2026-10-02 11:45:50 &middot; risk 100 &middot; 262 events</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn">Triage Report</button>
+      <button class="btn">Copy Link</button>
+      <button class="btn x">&#10005;</button>
+    </div>
+
+    <!-- FACT STRIP -->
+    <div class="facts">
+      <span class="fact danger"><span class="k">Risk</span><b>100</b></span>
+      <span class="fact"><span class="k">Behavior</span><b>99</b></span>
+      <span class="fact"><span class="k">Host</span><b>HQ-AD-01</b></span>
+      <span class="fact"><span class="k">User</span><b>1220MB048</b></span>
+      <span class="fact"><span class="k">Source IP</span><b>192.168.114.72</b></span>
+      <span class="fact"><span class="k">Asset tier</span><b>Medium</b></span>
+      <span class="fact"><span class="k">Model</span><b>windows</b></span>
+      <span class="fact"><span class="k">XGBoost</span><b>inactive</b></span>
+      <span class="fact"><span class="k">Fused</span><b>+1 ev</b></span>
+    </div>
+
+    <!-- TABS -->
+    <div class="tabs">
+      <button class="tab" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="ai">AI Analysis</button>
+      <button class="tab" data-tab="timeline">Timeline<span class="n">25</span></button>
+      <button class="tab" data-tab="raw">Raw Data</button>
+      <button class="tab" data-tab="mitre">MITRE</button>
+      <button class="tab" data-tab="ti">Threat Intel</button>
+      <button class="tab" data-tab="case">Case Management</button>
+    </div>
+
+    <div class="body">
+      <!-- LEFT RAIL -->
+      <aside class="rail">
+        <div class="verdict">
+          <div class="top">&#9888; Severity conflict</div>
+          <div class="swap">
+            <span class="pill engine">Engine: CRITICAL</span>
+            <span class="arrow">&#8594;</span>
+            <span class="pill ai">AI verdict: MEDIUM</span>
+          </div>
+          <small>Engine fired at risk 99% vs 77% threshold. AI sees clean TI and only successful 4624 logons &mdash; recommends reviewing, not treating as critical.</small>
+        </div>
+
+        <div class="card">
+          <h4><span class="dot"></span>UEBA risk</h4>
+          <div class="gauge"><span class="big">100</span><span class="unit">/ 100</span></div>
+          <div class="track" style="margin-top:9px"><div class="fill" style="width:100%;background:linear-gradient(90deg,var(--high),var(--crit))"></div></div>
+          <div class="chips" style="margin-top:10px">
+            <span class="chip">anom:99</span><span class="chip">persist+15</span><span class="chip">signals+5</span>
+          </div>
+          <div class="hint">Matched: Risk:99% threshold:77% behavior:99%</div>
+        </div>
+
+        <div class="card">
+          <h4><span class="dot"></span>Top behavioral signals</h4>
+          <div class="sig"><span class="nm">host_dst_novelty</span><div class="t"><div class="f" style="width:99%;background:var(--high)"></div></div><span class="v">0.99</span></div>
+          <div class="sig"><span class="nm">host_rule_novelty</span><div class="t"><div class="f" style="width:2%"></div></div><span class="v">0.00</span></div>
+          <div class="sig"><span class="nm">host_hour_novelty</span><div class="t"><div class="f" style="width:2%"></div></div><span class="v">0.00</span></div>
+          <div class="sig"><span class="nm">host_burst</span><div class="t"><div class="f" style="width:2%"></div></div><span class="v">0.00</span></div>
+        </div>
+
+        <div class="card">
+          <h4><span class="dot"></span>Score contributions</h4>
+          <div class="row"><span class="label">detection</span><span class="val">70.0 &middot; native=HIGH rule_level=11</span></div>
+          <div class="row"><span class="label">behaviour</span><span class="val">59.6 &middot; dst</span></div>
+          <div class="row"><span class="label">base</span><span class="val">70.0 &middot; max(detection,behaviour)</span></div>
+        </div>
+
+        <div class="card">
+          <h4><span class="dot"></span>Asset &amp; source</h4>
+          <div class="row"><span class="label">Asset tier</span><span class="val">Medium (0.5)</span></div>
+          <div class="row"><span class="label">Internet-facing</span><span class="val">No</span></div>
+          <div class="row"><span class="label">Asset type</span><span class="val">unknown</span></div>
+          <div class="row"><span class="label">Source model</span><span class="val">windows</span></div>
+          <div class="row"><span class="label">Destination</span><span class="val muted">not captured</span></div>
+        </div>
+      </aside>
+
+      <!-- CONTENT -->
+      <section class="content">
+
+        <!-- AI ANALYSIS -->
+        <div class="pane" data-pane="ai">
+          <div class="stack">
+            <div class="card purple">
+              <h4><span class="dot" style="background:var(--purple)"></span>AI Analysis &middot; confidence Medium</h4>
+
+              <div class="row"><span class="label">Threat Summary</span><span class="val">The U360 SIEM engine raised a CRITICAL UEBA anomaly on domain controller HQ-AD-01 because source 192.168.114.72 generated 261 events with a novel-destination behavioral signal (host_dst_novelty=0.99, risk 99% vs 77% threshold).</span></div>
+
+              <div class="row"><span class="label">Kill Chain Phase</span><span class="val">Actions on Objectives (lateral movement/credential use phase; no evidence of prior-stage delivery or post-exploitation actions in this incident)</span></div>
+
+              <div class="row"><span class="label">AI MITRE Tactic</span><span class="val">Lateral Movement</span></div>
+
+              <div class="row"><span class="label">AI MITRE Technique</span><span class="val mono">T1550.002</span></div>
+
+              <div class="row"><span class="label">FP Likelihood</span><span class="val" style="color:var(--med);font-weight:700">Medium</span></div>
+
+              <div class="row"><span class="label">FP Reason</span><span class="val muted">UEBA risk is 99/100 with 261 events and novelty signal 0.99, but all six sampled alerts are successful 4624 logons matched by a rule explicitly designed to 'Ignore successful remote logons', with no 4625 failures, no 4672 privilege grants, and no 4648 explicit-credential events shown. TI is completely clean (AbuseIPDB 0%, MISP 0, TOR False, Malicious=False), XGBoost prediction is None, and there are zero correlated detections, leaving the ~2-second automated cadence explainable by a backup, monitoring, GPO-processing, or scanning agent.</span></div>
+
+              <div class="row"><span class="label">Severity Override</span><span class="val amber">MEDIUM</span></div>
+
+              <div class="row"><span class="label">Severity Reason</span><span class="val muted">Asset criticality is only 0.5 and the host is not internet-facing; all threat intelligence indicators are 0% with no MISP hits, and the observed alerts are successful logons only with no privilege escalation, failed-logon brute force, or confirmed Pass-the-Hash artifacts. CRITICAL is therefore inflated, though the DC role and 99% anomaly score justify keeping it above LOW pending investigation.</span></div>
+
+              <div class="row"><span class="label">Recommended Actions</span>
+                <span class="val">
+                  <ul class="actions">
+                    <li>Identify account 1220MB048 in Active Directory (human, service, or machine account) and confirm the owner of 192.168.114.72; if the mapping is unexplained, disable the account and restrict SMB/RPC from .72 to HQ-AD-01 pending review.</li>
+                    <li>Pull the complete security log for HQ-AD-01 covering 11:33:00&ndash;11:35:00 to capture Authentication Package (NTLM vs Kerberos), Workstation Name, Logon ID values and any 4672/4648/4625 events &mdash; to test for Pass the Hash (T1550.002) vs legitimate Kerberos service access.</li>
+                    <li>On 192.168.114.72, inspect process creation, scheduled tasks and service activity around 11:33 to determine what produced the steady ~2-second connection loop.</li>
+                    <li>Query the UEBA baseline for HQ-AD-01 to identify the novel destination and whether persist+15 reflects a first-time or recurring pattern.</li>
+                    <li>If NTLM Pass-the-Hash is confirmed: force Kerberos-only policy, reset credentials, isolate 192.168.114.72, and hunt the same account on other hosts.</li>
+                    <li>Open a detection-tuning review: Rule 100651 may be suppressing genuine credential-abuse indicators.</li>
+                  </ul>
+                </span>
+              </div>
+
+              <div class="row"><span class="label">Attack Chain</span><span class="val muted">The correlation list is empty ([]), so there are no separate correlated detections to evaluate &mdash; this incident appears standalone, and no step-by-step attack progression beyond the 4624 logon events shown in this incident can be substantiated.</span></div>
+
+              <div class="row"><span class="label">Analyst Notes</span><span class="val muted">Next steps: examine 4624/4672/4648/4625 on HQ-AD-01 around the 11:33 window; check EDR/process logs on 192.168.114.72 for the origin of the ~2s interval logons; verify whether 1220MB048 has logged in from other hosts recently. Detection gaps: UEBA top-contributing features empty, destination IP missing, XGBoost returned None, and the only matching rule is a suppression-style rule.</span></div>
+
+              <div class="row"><span class="label">Confidence</span><span class="val" style="color:var(--med);font-weight:700">Medium</span></div>
+
+              <div class="row"><span class="label">Confidence Reason</span><span class="val muted">Suspicious but could be benign: the 99% UEBA score, novelty 0.99 and 261 events in a tight automated cadence against a DC warrant investigation, yet every raw alert is a successful 4624 Type 3 logon with clean TI, no failed logons or privilege events, no corroborating detections and no XGBoost signal.</span></div>
+            </div>
+
+            <div class="card">
+              <h4><span class="dot"></span>ML Scores</h4>
+              <div class="two">
+                <div class="row"><span class="label">UEBA Risk</span><span class="val" style="color:var(--crit)">100</span></div>
+                <div class="row"><span class="label">Behavior</span><span class="val" style="color:var(--high)">99</span></div>
+                <div class="row"><span class="label">LSTM</span><span class="val">50</span></div>
+                <div class="row"><span class="label">Asset criticality</span><span class="val">0.5</span></div>
+                <div class="row"><span class="label">XGBoost</span><span class="val muted">inactive (quality gate)</span></div>
+                <div class="row"><span class="label">Shadow risk</span><span class="val">70 (HIGH)</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- OVERVIEW -->
+        <div class="pane" data-pane="overview">
+          <div class="stack">
+            <div class="card">
+              <h4><span class="dot"></span>Description</h4>
+              <div class="val">UEBA on HQ-AD-01: host contacted new destination (src 192.168.114.72, 261 ev, risk 99%)</div>
+            </div>
+            <div class="card">
+              <h4><span class="dot"></span>Key facts</h4>
+              <div class="two">
+                <div class="row"><span class="label">Incident ID</span><span class="val mono">386fbcc1</span></div>
+                <div class="row"><span class="label">Type</span><span class="val">UEBA_ANOMALY</span></div>
+                <div class="row"><span class="label">Host</span><span class="val">HQ-AD-01</span></div>
+                <div class="row"><span class="label">User</span><span class="val">1220MB048</span></div>
+                <div class="row"><span class="label">Source IP</span><span class="val">192.168.114.72</span></div>
+                <div class="row"><span class="label">Destination</span><span class="val muted">not captured</span></div>
+                <div class="row"><span class="label">Event count</span><span class="val">262</span></div>
+                <div class="row"><span class="label">First / last</span><span class="val">11:33:12 &rarr; 11:45:50</span></div>
+                <div class="row"><span class="label">Engine MITRE</span><span class="val">T1550.002 (Defense Evasion)</span></div>
+                <div class="row"><span class="label">Fused</span><span class="val">yes (+1 event)</span></div>
+              </div>
+            </div>
+            <div class="card">
+              <h4><span class="dot"></span>Top contributing features (UEBA)</h4>
+              <div class="hint">The engine reported no feature breakdown for this incident (empty {}).</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TIMELINE -->
+        <div class="pane" data-pane="timeline">
+          <div class="card">
+            <h4><span class="dot"></span>Original events &mdash; showing 6 of 25 (trigger-first)</h4>
+            <div class="tl">
+              <div class="ev trig"><div class="t">2026-10-02 11:33:12.969</div><div class="d">Ignore successful remote logons (4624)</div><div class="meta">rule 100651 &middot; L3 &middot; trigger &middot; agent HQ-AD-01 &middot; user 1220MB048 &middot; 192.168.114.72 &rarr; 192.168.99.10</div><pre>Subject: Account Name '-' | Logon Type: 3 | Impersonation Level: Impersonation | authenticationPackageName=Kerberos | targetLogonId=0x3d413f423 | logonProcessName=Kerberos</pre></div>
+              <div class="ev"><div class="t">2026-10-02 11:33:15.035</div><div class="d">Ignore successful remote logons (4624)</div><div class="meta">rule 100651 &middot; L3 &middot; targetLogonId=0x3d413f966</div></div>
+              <div class="ev"><div class="t">2026-10-02 11:33:17.008</div><div class="d">Ignore successful remote logons (4624)</div><div class="meta">rule 100651 &middot; L3 &middot; targetLogonId=0x3d4140023</div></div>
+              <div class="ev"><div class="t">2026-10-02 11:33:19.011</div><div class="d">Ignore successful remote logons (4624)</div><div class="meta">rule 100651 &middot; L3 &middot; targetLogonId=0x3d41403dd</div></div>
+              <div class="ev"><div class="t">2026-10-02 11:33:20.891</div><div class="d">Ignore successful remote logons (4624)</div><div class="meta">rule 100651 &middot; L3 &middot; targetLogonId=0x3d41409a7</div></div>
+              <div class="ev"><div class="t">2026-10-02 11:33:23.130</div><div class="d">Ignore successful remote logons (4624)</div><div class="meta">rule 100651 &middot; L3 &middot; targetLogonId=0x3d4140ded</div></div>
+            </div>
+            <div class="hint">Full window 11:33:12 &rarr; 11:45:50 &middot; 262 events &middot; archive timeline count 15</div>
+          </div>
+        </div>
+
+        <!-- RAW -->
+        <div class="pane" data-pane="raw">
+          <div class="card">
+            <h4><span class="dot"></span>Raw incident document (data.*)</h4>
+            <pre class="mono" style="background:#0c0c0c;border:1px solid var(--border);border-radius:7px;padding:11px;font-size:10.5px;line-height:1.55;max-height:420px;overflow:auto;color:#9fb0c9;white-space:pre-wrap">{
+  "incident_id": "386fbcc1",
+  "type": "UEBA_ANOMALY",
+  "severity": "CRITICAL",
+  "host": "HQ-AD-01",
+  "username": "1220MB048",
+  "source_ip": "192.168.114.72",
+  "ueba_risk_score": 100,
+  "behavior_score": 99,
+  "lstm_score": 0.5,
+  "score_breakdown": "anom:99 | persist+15 | signals+5",
+  "risk_shadow": 70,
+  "severity_shadow": "HIGH",
+  "asset_criticality_tier": "Medium",
+  "asset_internet_facing": false,
+  "ueba_source_model": "windows",
+  "mitre": "T1550.002",
+  "wazuh_mitre_id": ["T1550.002", "T1078.002"],
+  "ml_mitre_techniques": ["T1021","T1027","T1059","T1074","T1078","T1110","T1498","T1595"],
+  "xgb_status": "XGBoost inactive (quality gate): 0 labels...",
+  "original_events": [ 25 events ],
+  "llm_enrichment": { "threat_summary": "...", "severity_override": "MEDIUM", ... }
+}</pre>
+          </div>
+        </div>
+
+        <!-- MITRE -->
+        <div class="pane" data-pane="mitre">
+          <div class="stack">
+            <div class="card">
+              <h4><span class="dot"></span>MITRE ATT&amp;CK</h4>
+              <div class="row"><span class="label">Wazuh (authoritative)</span><span class="val" style="color:var(--low)">Pass the Hash, Domain Accounts</span></div>
+              <div class="row"><span class="label">Wazuh tactic</span><span class="val">Defense Evasion, Lateral Movement, Persistence, Privilege Escalation, Initial Access</span></div>
+              <div class="row"><span class="label">Engine (pattern rule)</span><span class="val mono">T1550.002 (Defense Evasion)</span></div>
+              <div class="row"><span class="label">AI (LLM)</span><span class="val" style="color:var(--purple)">T1550.002 &middot; Lateral Movement</span></div>
+              <div class="row"><span class="label">ML-derived</span><span class="val" style="color:var(--info)">T1021, T1027, T1059, T1074, T1078, T1110, T1498, T1595</span></div>
+              <div class="row"><span class="label">ML tactics</span><span class="val muted">Lateral Movement, Defense Evasion, Execution, Unknown, Credential Access, Impact, Reconnaissance</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- THREAT INTEL -->
+        <div class="pane" data-pane="ti">
+          <div class="stack">
+            <div class="card">
+              <h4><span class="dot"></span>Threat Intelligence &mdash; source IP</h4>
+              <div class="two">
+                <div class="row"><span class="label">Malicious</span><span class="val" style="color:var(--low)">No</span></div>
+                <div class="row"><span class="label">Abuse score</span><span class="val">0%</span></div>
+                <div class="row"><span class="label">Reports</span><span class="val">0</span></div>
+                <div class="row"><span class="label">Country</span><span class="val muted">&mdash;</span></div>
+                <div class="row"><span class="label">ISP</span><span class="val muted">&mdash;</span></div>
+                <div class="row"><span class="label">TOR node</span><span class="val">No</span></div>
+                <div class="row"><span class="label">MISP hits</span><span class="val">0</span></div>
+                <div class="row"><span class="label">Hostnames</span><span class="val muted">&mdash;</span></div>
+              </div>
+              <div class="hint">All indicators clean &mdash; supports the AI's Medium false-positive assessment.</div>
+            </div>
+            <div class="card">
+              <h4><span class="dot"></span>File / hash</h4>
+              <div class="hint">No file hash enrichment on this incident.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CASE -->
+        <div class="pane" data-pane="case">
+          <div class="stack">
+            <div class="card">
+              <h4><span class="dot"></span>Analyst verdict (writes to feedback &amp; trains model)</h4>
+              <div class="lblbig">
+                <button class="tp">TRUE POSITIVE<span>confirm malicious / action</span></button>
+                <button class="fp">FALSE POSITIVE<span>benign / tune out</span></button>
+              </div>
+              <div class="row"><span class="label">Current label</span><span class="val muted">Unlabeled</span></div>
+              <div class="row"><span class="label">Model said</span><span class="val muted">XGBoost inactive (quality gate)</span></div>
+            </div>
+            <div class="card">
+              <h4><span class="dot"></span>Triage</h4>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+                <div><div class="hint" style="margin-bottom:4px">Status</div><select><option>new</option><option>investigating</option><option>resolved</option><option>ignored</option></select></div>
+                <div><div class="hint" style="margin-bottom:4px">Analyst</div><input value="admin"></div>
+              </div>
+              <div class="hint" style="margin-bottom:4px">Investigation notes</div>
+              <textarea placeholder="Investigation notes..."></textarea>
+              <div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary">Save triage</button><button class="btn">Ignore / auto-ignore</button><button class="btn">Add to whitelist</button></div>
+              <div class="hint" style="margin-top:10px">Append-only audit log &middot; last: none</div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+  function show(tab){
+    document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+    document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.dataset.pane===tab));
+  }
+  document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>show(b.dataset.tab));
+  var t=(new URLSearchParams(location.search).get('tab'))||'ai';
+  show(t);
+</script>
+</body>
+</html>

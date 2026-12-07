@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UniShield SOC · Rules Health — AI Detection Gap Analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+:root{
+  --bg:#f8f9fc; --surface:#fff; --raised:#f0f2f4; --sunken:#f3f4f6;
+  --sidebar:#fff; --navbar:#fff; --border:#e5e7eb; --border-subtle:#e8eaed;
+  --text:#1f2328; --muted:#5f6368; --accent:#EF843C; --accent-hover:#e8681a;
+  --critical:#ea1010; --high:#e75d0d; --medium:#fba609; --low:#28af59; --info:#2563eb;
+  --sidebar-accent:#f59e0b; --table-head:#f0f2f4; --row-hover:rgb(239 132 60/.06);
+  --shadow:0 1px 3px rgba(0,0,0,.06); --chip-bg:rgba(239,132,60,.10);
+  --sev-crit-bg:#fdecec; --sev-crit-tx:#b30d0d; --sev-high-bg:#fdeee2; --sev-high-tx:#b34708;
+  --sev-med-bg:#fdf5e3; --sev-med-tx:#8a5a00; --sev-low-bg:#e8f7ee; --sev-low-tx:#136c37;
+  --sev-info-bg:#e8effd; --sev-info-tx:#1a4fb5; --ok-bg:#e8f7ee; --neutral-bg:#eef0f3;
+}
+[data-theme="dark"]{
+  --bg:#181818; --surface:#1F1F1F; --raised:#313131; --sunken:#2a2d2e;
+  --sidebar:#1F1F1F; --navbar:#1F1F1F; --border:#2b2b2b; --border-subtle:#2d2d2d;
+  --text:#f0f6fc; --muted:#8b949e; --table-head:#181818; --row-hover:rgb(239 132 60/.08);
+  --shadow:0 1px 3px rgba(0,0,0,.3); --chip-bg:rgba(239,132,60,.14);
+  --sev-crit-bg:#3a1414; --sev-crit-tx:#ff7b7b; --sev-high-bg:#3a2410; --sev-high-tx:#ffab6b;
+  --sev-med-bg:#3a3313; --sev-med-tx:#ffd166; --sev-low-bg:#12301d; --sev-low-tx:#5fd68a;
+  --sev-info-bg:#122139; --sev-info-tx:#7ea8ff; --ok-bg:#12301d; --neutral-bg:#2a2d2e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%}
+body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:14px;font-weight:460;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.app{display:flex;height:100vh;overflow:hidden}
+.sidebar{width:220px;min-width:220px;background:var(--sidebar);border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 15px -4px rgba(0,0,0,.1)}
+.sb-head{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 12px;border-bottom:1px solid var(--border-subtle)}
+.sb-head span{font-size:10px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:.12em}
+[data-theme="dark"] .sb-head span{color:#9ca3af}
+.sb-nav{flex:1;padding:12px 8px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.sb-item,.sb-child{display:flex;align-items:center;gap:12px;padding:10px;font-size:12px;font-weight:700;border-radius:8px;border-left:2px solid transparent;color:#374151;cursor:pointer;transition:all .15s}
+[data-theme="dark"] .sb-item,[data-theme="dark"] .sb-child{color:#c4c8d4}
+.sb-item:hover,.sb-child:hover{border-left-color:var(--sidebar-accent);background:rgba(245,158,11,.2);color:var(--sidebar-accent)}
+.sb-item.active,.sb-child.active{border-left-color:var(--sidebar-accent);background:linear-gradient(90deg,rgba(245,158,11,.20),rgba(245,158,11,.05));color:var(--sidebar-accent)}
+.sb-child{padding:6px 10px 6px 32px;font-size:11px;font-weight:600}
+.sb-group-label{padding:10px;font-size:12px;font-weight:800;color:#374151;display:flex;align-items:center;gap:12px}
+[data-theme="dark"] .sb-group-label{color:#c4c8d4}
+.sb-item svg,.sb-child svg,.sb-group-label svg{width:16px;height:16px;flex-shrink:0;opacity:.8}
+.sb-child svg{width:14px;height:14px}
+.sb-foot{padding:12px;border-top:1px solid var(--border-subtle)}
+.sb-foot .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block;box-shadow:0 0 6px rgba(239,132,60,.6);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+.sb-foot a{font-size:10px;font-weight:800;color:#4b5563;display:inline-flex;align-items:center;gap:6px}
+[data-theme="dark"] .sb-foot a{color:#9ca3af}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.navbar{height:48px;min-height:48px;background:var(--navbar);border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.nav-left{display:flex;align-items:center;gap:12px;font-weight:700;font-size:13px}
+.nav-left .crumb{color:var(--muted);font-weight:500}
+.nav-right{display:flex;align-items:center;gap:10px}
+.page{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:16px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.page-title{font-size:18px;font-weight:800;letter-spacing:-.01em}
+.page-sub{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.6}
+.actions{display:flex;align-items:center;gap:8px}
+.btn{padding:7px 12px;font-size:12px;font-weight:600;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;transition:all .15s;display:inline-flex;align-items:center;gap:7px}
+.btn:hover{border-color:var(--accent);color:var(--accent);transform:translateY(-1px)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);padding:14px 16px;position:relative;overflow:hidden}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.kpi.crit::before{background:var(--critical)} .kpi.high::before{background:var(--high)}
+.kpi.med::before{background:var(--medium)} .kpi.low::before{background:var(--low)} .kpi.info::before{background:var(--info)}
+.kpi .lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.kpi .val{font-size:26px;font-weight:800;line-height:1.15;margin-top:6px;letter-spacing:-.02em}
+.kpi .sub{font-size:11px;color:var(--muted);margin-top:4px}
+.kpi .val .unit{font-size:12px;font-weight:600;color:var(--muted);margin-left:3px}
+.banner{display:flex;gap:14px;align-items:flex-start;background:linear-gradient(90deg,var(--sev-crit-bg),transparent);border:1px solid var(--border);border-left:4px solid var(--critical);padding:14px 16px}
+.banner .ico{width:22px;height:22px;flex-shrink:0;color:var(--critical)}
+.banner h4{margin:0 0 3px;font-size:13px;font-weight:800}
+.banner p{margin:0;font-size:12px;color:var(--muted);line-height:1.5}
+.banner code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--raised);padding:1px 5px;font-size:11px}
+.card{background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow)}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tab{padding:7px 12px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid transparent;color:var(--muted);cursor:pointer;transition:all .15s;background:transparent}
+.tab:hover{background:var(--raised);color:var(--text)}
+.tab.active{background:var(--chip-bg);color:var(--accent);border-color:rgba(239,132,60,.35)}
+.tab .c{display:inline-block;margin-left:6px;background:var(--raised);border-radius:999px;padding:1px 7px;font-size:10px;font-weight:700}
+.tab.active .c{background:var(--accent);color:#fff}
+.filters{display:flex;gap:8px;align-items:center}
+.ginput{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12px;color:var(--text);outline:none;min-width:190px}
+.ginput:focus{border-color:var(--accent)}
+.switch{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;user-select:none}
+.switch input{accent-color:var(--accent)}
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{background:var(--table-head);color:var(--text);text-align:left;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:10px 12px;position:sticky;top:0;border-bottom:1px solid var(--border);white-space:nowrap}
+tbody td{padding:11px 12px;border-bottom:1px solid var(--border-subtle);vertical-align:top}
+tbody tr:hover{background:var(--row-hover)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.muted{color:var(--muted)}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;font-size:10px;font-weight:700;border-radius:4px;white-space:nowrap}
+.b-crit{background:var(--sev-crit-bg);color:var(--sev-crit-tx)}
+.b-high{background:var(--sev-high-bg);color:var(--sev-high-tx)}
+.b-med{background:var(--sev-med-bg);color:var(--sev-med-tx)}
+.b-low{background:var(--sev-low-bg);color:var(--sev-low-tx)}
+.b-info{background:var(--sev-info-bg);color:var(--sev-info-tx)}
+.b-neu{background:var(--neutral-bg);color:var(--muted)}
+.b-ok{background:var(--ok-bg);color:var(--sev-low-tx)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;font-size:11px;font-weight:700;border-radius:999px;border:1px solid var(--border);background:var(--raised)}
+.dev{display:flex;align-items:center;gap:8px}
+.dev .ic{width:24px;height:24px;border-radius:6px;background:var(--raised);display:grid;place-items:center;color:var(--muted);flex-shrink:0}
+.dev .ic svg{width:13px;height:13px}
+.raw{background:var(--sunken);border:1px solid var(--border-subtle);border-radius:6px;padding:7px 9px;max-width:220px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.raw:hover{white-space:normal;word-break:break-all;overflow:visible}
+.raw.open{white-space:pre-wrap;word-break:break-all}
+.rule-desc{font-weight:600;display:block;margin-bottom:4px}
+.why{font-size:12px;color:var(--muted);max-width:250px;line-height:1.45}
+.conf{display:inline-flex;align-items:center;gap:6px}
+.conf .bar{width:44px;height:5px;border-radius:3px;background:var(--raised);overflow:hidden}
+.conf .bar i{display:block;height:100%;background:var(--accent)}
+.foot{padding:12px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--muted)}
+.hidden{display:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);align-items:center}
+.legend b{color:var(--text)}
+.err{padding:24px;text-align:center;color:var(--critical);font-weight:600}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sb-head"><span>Navigate</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </div>
+    <nav class="sb-nav">
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Raw Event Viewer</div>
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</div>
+      <div class="sb-group-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Security Operations</div>
+      <div class="sb-child" style="padding-left:32px">Overview</div>
+      <div class="sb-child" style="padding-left:32px">ML Incidents</div>
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>WAF</div>
+      <div class="sb-group-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Rules</div>
+      <div class="sb-child" style="padding-left:32px">Create Rule</div>
+      <div class="sb-child" style="padding-left:32px">Groups</div>
+      <div class="sb-child" style="padding-left:32px">Rule View</div>
+      <div class="sb-child active" style="padding-left:32px">Rules Health</div>
+      <div class="sb-child" style="padding-left:32px">Rule Test</div>
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Decoder</div>
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>SSH Terminal</div>
+    </nav>
+    <div class="sb-foot"><a href="#"><span class="dot"></span> UniShield SOC v2.0</a></div>
+  </aside>
+
+  <div class="main">
+    <header class="navbar">
+      <div class="nav-left">Rules Health <span class="crumb">/ AI Detection Gap Analysis</span></div>
+      <div class="nav-right">
+        <span class="pill" id="runPill">Loading…</span>
+        <button class="btn" onclick="toggleTheme()" id="themeBtn">Dark</button>
+        <button class="btn" id="runBtn" onclick="runNow()">Run now</button>
+      </div>
+    </header>
+
+    <main class="page">
+      <div class="page-head">
+        <div>
+          <div class="page-title">AI Detection Gap Analysis</div>
+          <div class="page-sub" id="subtitle">Loading register…</div>
+        </div>
+        <div class="actions">
+          <button class="btn" onclick="exportCSV()">Export CSV</button>
+        </div>
+      </div>
+
+      <section class="kpis" id="kpis"></section>
+      <div id="banners"></div>
+
+      <section class="card">
+        <div class="toolbar">
+          <div class="tabs" id="tabs"></div>
+          <div class="filters">
+            <input class="ginput" id="q" placeholder="Filter by device, decoder, rule…" />
+            <label class="switch"><input type="checkbox" id="sevOnly" checked /> Security-relevant only</label>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table id="tbl">
+            <thead><tr>
+              <th style="width:74px">Severity</th>
+              <th style="width:170px">Event Type</th>
+              <th style="width:150px">Device</th>
+              <th style="width:160px">Decoder / State</th>
+              <th style="width:96px">Events</th>
+              <th>Suggested Rule Description</th>
+              <th style="width:210px">Raw Log (sample)</th>
+              <th style="width:250px">Why it should be created</th>
+              <th style="width:74px">Conf.</th>
+              <th style="width:74px">Actions</th>
+            </tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+        <div class="foot">
+          <div class="legend" id="footLeft"></div>
+          <div class="legend">
+            <span class="badge b-crit">Critical</span>
+            <span class="badge b-high">High</span>
+            <span class="badge b-med">Medium</span>
+            <span class="badge b-low">Low</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+const SRC = "detection-gaps.json";
+const SEV = {critical:["b-crit","Critical"],high:["b-high","High"],medium:["b-med","Medium"],low:["b-low","Low"],info:["b-neu","Info"]};
+let REG = null, filter = "relevant";
+const $ = s => document.querySelector(s);
+const num = n => (n==null? "—" : Number(n).toLocaleString());
+const esc = s => (s==null? "" : String(s)).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function sevFromLevel(level, relevant){
+  const l = Number(level)||0;
+  if (l>=12) return "critical";
+  if (l>=9) return "high";
+  if (l>=6) return "medium";
+  if (l>=1) return "low";
+  return relevant===true ? "low" : "info";
+}
+
+function isUnassessed(g){ return g.security_relevant===null || g.security_relevant===undefined; }
+
+function load(bust){
+  const url = SRC + (bust ? ("?t="+Date.now()) : "");
+  fetch(url, {cache:"no-store"})
+    .then(r => { if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(render)
+    .catch(e => {
+      document.getElementById("footer");
+      $("#subtitle").innerHTML = "<span style='color:var(--critical)'>Failed to load <code>"+esc(SRC)+"</code>: "+esc(e.message)+"</span>";
+      $("#tbody").innerHTML = '<tr><td colspan="10" class="err">Could not load register JSON. Ensure detection-gaps.json is served next to this page.</td></tr>';
+    });
+}
+
+function render(reg){
+  REG = reg;
+  const c = reg.counts||{};
+  const gaps = reg.gaps||[];
+  const devices = new Set(gaps.map(g=>g.device)).size;
+  const gen = reg.generatedAt ? new Date(reg.generatedAt) : null;
+  const ago = gen ? Math.round((Date.now()-gen.getTime())/3.6e6) : null;
+
+  $("#subtitle").innerHTML =
+    "Automated scan of <b>U360 archives</b> · decoder gaps, rule gaps &amp; ruleless clusters · model <span class='mono'>"+esc(reg.model||"?")+"</span>"+
+    (reg.env&&reg.env.name?" · source <b>"+esc(reg.env.name)+"</b>":"")+
+    (gen ? "<br>Last run "+esc(reg.generatedAt)+(ago!=null? " ("+ago+"h ago)":"")+" · window "+(esc(reg.window||"7d")) : "");
+  $("#runPill").innerHTML = gen
+    ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--low)" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg> Last run '+(ago!=null?ago+"h ago":"—")
+    : 'No data';
+
+  const cov = reg.coverage_pct;
+  $("#kpis").innerHTML = [
+    kpi("info","Sources monitored", devices, "agents with gaps"),
+    kpi("med","Undecoded clusters", c.undecoded||0, num(c.undecoded_events||0)+" events · no parser matched"),
+    kpi("high","Ruleless clusters", c.ruleless||0, "parsed, but no rule fired"),
+    kpi("crit","Security-relevant gaps", c.security_relevant||0, num(c.security_relevant_events||0)+" events · review + author"),
+    kpi("low","Detection coverage", cov==null?"—":cov, cov==null?"":"% of events outside security-relevant gaps"),
+    kpi("med","Total gap clusters", c.total||0, num(c.total_events||0)+" archive events scanned"),
+  ].join("");
+
+  renderBanners(gaps);
+  renderTabs(gaps);
+  renderRows();
+  $("#footLeft").innerHTML =
+    "<span><b>Detection source:</b> U360 archives ("+esc(reg.window||"7d")+")</span>"+
+    "<span>·</span><span><b>Model:</b> "+esc(reg.model||"")+"</span>"+
+    "<span>·</span><span><b>Total events:</b> "+num(c.total_events)+"</span>"+
+    "<span>·</span><span><b>Decoded:</b> "+num(c.decoded_events)+" · <b>Alerted:</b> "+num(c.alerted_events)+"</span>";
+}
+function kpi(cls,lbl,val,sub){
+  return '<div class="kpi '+cls+'"><div class="lbl">'+lbl+'</div><div class="val">'+esc(val)+'</div><div class="sub">'+sub+'</div></div>';
+}
+
+function renderBanners(gaps){
+  const relevant = gaps.filter(g=>g.security_relevant===true).sort((a,b)=>(b.events||0)-(a.events||0));
+  const un = gaps.filter(isUnassessed).length;
+  let html = "";
+  if (relevant[0]){
+    const g = relevant[0];
+    html += '<div class="banner"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div><h4>Top blind spot: '+esc(g.device)+' · '+esc(g.decoder)+' · '+num(g.events)+' events</h4><p>'+esc(g.why||g.rule||"")+' <span class="mono">'+esc(g.id)+'</span></p></div></div>';
+  }
+  if (un > 0){
+    html += '<div class="banner" style="border-left-color:var(--medium);background:linear-gradient(90deg,var(--sev-med-bg),transparent)"><svg class="ico" style="color:var(--medium)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><div><h4>'+un+' clusters not yet assessed</h4><p>The AI verdict is missing for these clusters (scan ran without the model, or output was incomplete). Re-run to classify them.</p></div></div>';
+  }
+  $("#banners").innerHTML = html;
+}
+
+function renderTabs(gaps){
+  const cats = [
+    ["relevant","Security-relevant", g=>g.security_relevant===true],
+    ["undecoded","Undecoded", g=>g.state==="UNDECODED"],
+    ["ruleless","Ruleless", g=>g.state==="NORULE"],
+    ["unassessed","Unassessed", isUnassessed],
+    ["all","All gaps", ()=>true],
+  ];
+  $("#tabs").innerHTML = cats.map(([id,label,pred])=>{
+    const n = gaps.filter(pred).length;
+    return '<button class="tab'+(filter===id?' active':'')+'" data-f="'+id+'">'+label+' <span class="c">'+n+'</span></button>';
+  }).join("");
+  document.querySelectorAll("#tabs .tab").forEach(t=>t.addEventListener("click",()=>{
+    filter=t.dataset.f; renderTabs(gaps); renderRows();
+  }));
+}
+
+function currentRows(){
+  const gaps = REG.gaps||[];
+  const q = ($("#q").value||"").toLowerCase().trim();
+  const relOnly = $("#sevOnly").checked;
+  return gaps.filter(g=>{
+    if (filter==="relevant" && g.security_relevant!==true) return false;
+    if (filter==="undecoded" && g.state!=="UNDECODED") return false;
+    if (filter==="ruleless" && g.state!=="NORULE") return false;
+    if (filter==="unassessed" && !isUnassessed(g)) return false;
+    if (relOnly && filter!=="all" && g.security_relevant!==true) return false;
+    if (q){
+      const hay = [g.event_type,g.device,g.decoder,g.rule,g.why,g.mitre,g.location].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderRows(){
+  const rows = currentRows();
+  const body = $("#tbody");
+  if (filter==="all" && $("#sevOnly").checked){
+    // 'all' + relevant-only: show relevant first already sorted by register
+  }
+  body.innerHTML = rows.map(rowHTML).join("") ||
+    '<tr><td colspan="10" class="muted" style="padding:24px;text-align:center">No clusters match this filter.</td></tr>';
+}
+
+function rowHTML(g){
+  const sev = sevFromLevel(g.level, g.security_relevant);
+  const [cls,label] = SEV[sev] || SEV.info;
+  const devIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/></svg>';
+  const conf = g.confidence==null? null : Math.round(Number(g.confidence)*100);
+  const stateLabel = g.state==="UNDECODED" ? "no parser" : (g.state==="NORULE" ? "parsed · no rule" : (g.state||""));
+  const raw = g.raw || "";
+  const ruleCell = g.rule ? '<span class="rule-desc">'+esc(g.rule)+'</span>'
+        : (isUnassessed(g) ? '<span class="badge b-neu">unassessed</span>' : '<span class="muted">—</span>');
+  const relBadge = g.security_relevant===true ? '<span class="badge b-crit">relevant</span>'
+       : (g.security_relevant===false ? '<span class="badge b-neu">not relevant</span>' : '<span class="badge b-neu">?</span>');
+  return '<tr>'+
+    '<td><span class="badge '+cls+'">'+label+'</span></td>'+
+    '<td><span class="mono" style="font-weight:600">'+esc(g.event_type||g.decoder||"—")+'</span>'+(g.mitre?'<div class="muted" style="font-size:10px;margin-top:3px">'+esc(g.mitre)+'</div>':"")+'</td>'+
+    '<td><div class="dev"><span class="ic">'+devIcon+'</span><span>'+esc(g.device)+'</span></div></td>'+
+    '<td><span class="muted mono" style="font-size:11px">'+esc(g.decoder)+'</span><div class="muted" style="font-size:10px">'+esc(stateLabel)+'</div></td>'+
+    '<td class="mono" style="font-weight:600">'+num(g.events)+'</td>'+
+    '<td>'+ruleCell+relBadge+'</td>'+
+    '<td><div class="raw mono" onclick="this.classList.toggle(\'open\')" title="Click to expand">'+esc(raw)+'</div></td>'+
+    '<td><div class="why">'+esc(g.why||(isUnassessed(g)?"Not yet assessed by the model.":""))+'</div></td>'+
+    '<td>'+(conf==null?'<span class="muted">—</span>':'<span class="conf"><span class="bar"><i style="width:'+conf+'%"></i></span><span class="muted">'+conf+'%</span></span>')+'</td>'+
+    '<td><div class="rowact"><button class="ibtn" title="Test with the U360 rule tester"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg></button>'+
+    '<button class="ibtn" title="Copy rule id"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button></div></td>'+
+  '</tr>';
+}
+
+function exportCSV(){
+  const rows = currentRows();
+  const cols = ["id","state","device","decoder","event_type","events","security_relevant","level","mitre","rule","confidence","why","location"];
+  const csv = [cols.join(",")].concat(rows.map(g=>cols.map(k=>{
+    let v = g[k]; if (v==null) v="";
+    return '"'+String(v).replace(/"/g,'""')+'"';
+  }).join(","))).join("\n");
+  const blob = new Blob([csv],{type:"text/csv"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "detection-gaps-"+(new Date().toISOString().slice(0,10))+".csv";
+  a.click();
+}
+
+$("#q").addEventListener("input", renderRows);
+$("#sevOnly").addEventListener("change", renderRows);
+
+function toggleTheme(){
+  const h=document.documentElement, d=h.getAttribute("data-theme")==="dark";
+  h.setAttribute("data-theme", d?"light":"dark");
+  $("#themeBtn").textContent = d?"Dark":"Light";
+}
+
+/* --- on-demand scan trigger --- */
+let POLL=null;
+function setRunPill(text, ok){
+  $("#runPill").innerHTML = (ok===false?'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--critical)" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+    :(ok===true?'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--low)" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>':''))+' '+text;
+}
+async function runNow(){
+  const btn=$("#runBtn");
+  btn.disabled=true; btn.textContent="Starting…";
+  try{
+    const r=await fetch("/api/detection-gaps/run",{method:"POST"});
+    if(r.status===409){ setRunPill("Scan already running…",false); }
+    else if(r.status===202 || r.ok){ setRunPill("Scan running…",null); }
+    else {
+      const t=await r.text().catch(()=> "");
+      throw new Error("HTTP "+r.status+(t?(" "+t.slice(0,120)):""));
+    }
+    pollStatus();
+  }catch(e){
+    btn.disabled=false; btn.textContent="Run now";
+    setRunPill("Run failed: "+e.message,false);
+    $("#subtitle").innerHTML="<span style='color:var(--critical)'>Could not start scan: "+esc(e.message)+"</span>";
+  }
+}
+async function pollStatus(){
+  clearTimeout(POLL);
+  try{
+    const r=await fetch("/api/detection-gaps/run/status",{cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const st=await r.json();
+    if(st.running){
+      setRunPill("Scan running… started "+ (st.started_at?st.started_at.slice(11):""),null);
+      const btn=$("#runBtn"); btn.disabled=true; btn.textContent="Scanning…";
+      POLL=setTimeout(pollStatus,5000);
+    } else {
+      const btn=$("#runBtn"); btn.disabled=false; btn.textContent="Run now";
+      if(st.last_exit!=null && st.last_exit!==0){ setRunPill("Last scan failed (exit "+st.last_exit+")",false); }
+      load(true);
+    }
+  }catch(e){
+    const btn=$("#runBtn"); btn.disabled=false; btn.textContent="Run now";
+    setRunPill("Run endpoint unavailable",false);
+  }
+}
+
+load(false);
+fetch("/api/detection-gaps/run/status",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(st=>{
+  if(st && st.running){ const btn=$("#runBtn"); btn.disabled=true; btn.textContent="Scanning…"; pollStatus(); }
+}).catch(()=>{});
+</script>
+</body>
+</html>

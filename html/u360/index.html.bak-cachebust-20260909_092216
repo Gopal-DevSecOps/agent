@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>soc-ui</title>
+    <script>
+      // U360 ES source toggle (lab vs remote).
+      // Set the ES base used by the UI's incident queries.
+      //   ?es=lab     -> local lab OpenSearch  (/es -> 127.0.0.1:9200)
+      //   ?es=remote  -> remote xIoTz OpenSearch (/es-remote -> 192.168.1.117:62006)
+      // Persists in localStorage so the choice survives navigation.
+      (function () {
+        var KEY = 'u360_es_base';
+        try {
+          var p = new URLSearchParams(location.search);
+          var want = p.get('es');
+          if (want === 'remote') { localStorage.setItem(KEY, '/es-remote'); }
+          else if (want === 'lab') { localStorage.removeItem(KEY); }
+          var base = localStorage.getItem(KEY) || '/es';
+          window.__U360_ES_BASE__ = base;
+          // tiny indicator in the corner
+          var d = document.createElement('div');
+          d.style.cssText = 'position:fixed;top:4px;right:4px;z-index:99999;' +
+            'font:11px monospace;background:' + (base === '/es' ? '#334155' : '#7c2d12') + ';' +
+            'color:#e2e8f0;padding:3px 8px;border-radius:4px;cursor:pointer;';
+          d.textContent = 'ES: ' + (base === '/es' ? 'LAB' : 'REMOTE');
+          d.title = 'Click to switch ES source (lab/remote)';
+          d.onclick = function () {
+            var cur = localStorage.getItem(KEY) || '/es';
+            if (cur === '/es') { localStorage.setItem(KEY, '/es-remote'); }
+            else { localStorage.removeItem(KEY); }
+            location.reload();
+          };
+          document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(d); });
+        } catch (e) {}
+      })();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script type="module" crossorigin src="/u360/assets/index-pPwWs_v8.js"></script>
+    <link rel="stylesheet" crossorigin href="/u360/assets/index-BDu9nK-B.css">
+    <style>
+      .chat-content h1, .chat-content h2, .chat-content h3 { margin: 12px 0 6px; color: #e2e8f0; }
+      .chat-content h2 { font-size: 15px; font-weight: 700; }
+      .chat-content h3 { font-size: 14px; font-weight: 600; }
+      .chat-content p { margin: 6px 0; }
+      .chat-content ul, .chat-content ol { margin: 4px 0; padding-left: 20px; }
+      .chat-content li { margin: 2px 0; }
+      .chat-content table { border-collapse: collapse; margin: 8px 0; font-size: 11px; width: 100%; }
+      .chat-content th, .chat-content td { border: 1px solid #334155; padding: 4px 8px; text-align: left; }
+      .chat-content th { background: #1e293b; color: #94a3b8; font-weight: 600; }
+      .chat-content td { color: #cbd5e1; }
+      .chat-content strong { color: #f1f5f9; }
+      .chat-content code { background: #1e293b; padding: 1px 4px; border-radius: 3px; font-size: 11px; color: #93c5fd; }
+      .chat-content hr { border: none; border-top: 1px solid #334155; margin: 12px 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head><title>U360 Connection Test</title></head>
+<body style="background:#111;color:#e2e8f0;font-family:monospace;padding:20px">
+<h2>U360 Connection Test</h2>
+<div id="status" style="padding:10px;background:#1a1d24;border-radius:6px">Loading...</div>
+<button onclick="testES()" style="margin-top:10px;padding:8px 16px;background:#3b82f6;color:white;border:none;border-radius:6px;cursor:pointer">Test OpenSearch</button>
+<button onclick="testNOC()" style="margin-top:10px;padding:8px 16px;background:#22c55e;color:white;border:none;border-radius:6px;cursor:pointer">Test NOC API</button>
+<button onclick="testFB()" style="margin-top:10px;padding:8px 16px;background:#8b5cf6;color:white;border:none;border-radius:6px;cursor:pointer">Test Feedback API</button>
+<script>
+function log(msg) {
+  document.getElementById('status').innerHTML += '<br>' + msg;
+}
+async function testES() {
+  log('Testing OpenSearch...');
+  try {
+    const r = await fetch('https://100.110.74.122/es/wazuh-alerts-4.x-*/_count', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json',
+        'Authorization':'Basic ' + btoa('admin:bqUxnAP*Mw2b+qLaI2ansmKNlCqoCHs7')}
+    });
+    if(r.ok) {
+      const d = await r.json();
+      log('<span style="color:#22c55e">OK</span> - ' + d.count + ' incidents');
+    } else {
+      log('<span style="color:#ef4444">FAIL</span> - HTTP ' + r.status);
+    }
+  } catch(e) {
+    log('<span style="color:#ef4444">ERROR</span> - ' + e.message);
+  }
+}
+async function testNOC() {
+  log('Testing NOC API...');
+  try {
+    const r = await fetch('https://100.110.74.122/nocapi/api/noc/health');
+    if(r.ok) {
+      const d = await r.json();
+      log('<span style="color:#22c55e">OK</span> - devices=' + d.devices_count + ' connected=' + d.open_search.connected);
+    } else {
+      log('<span style="color:#ef4444">FAIL</span> - HTTP ' + r.status);
+    }
+  } catch(e) {
+    log('<span style="color:#ef4444">ERROR</span> - ' + e.message);
+  }
+}
+async function testFB() {
+  log('Testing Feedback API...');
+  try {
+    const r = await fetch('https://100.110.74.122/fbapi/health');
+    if(r.ok) {
+      log('<span style="color:#22c55e">OK</span> - ' + r.status);
+    } else {
+      log('<span style="color:#ef4444">FAIL</span> - HTTP ' + r.status);
+    }
+  } catch(e) {
+    log('<span style="color:#ef4444">ERROR</span> - ' + e.message);
+  }
+}
+// Auto-test on load
+testES(); testNOC(); testFB();
+</script>
+</body>
+</html>

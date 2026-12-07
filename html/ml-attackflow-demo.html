@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>U360 Attack Flow (ordered) — demo</title>
+<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<style>
+:root{--bg:#0b0f16;--panel:#0f172a;--panel2:#111c33;--border:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--accent:#F97316}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 'Segoe UI',-apple-system,Roboto,Arial,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.navbar{background:#0a0f1c;border-bottom:2px solid var(--accent);padding:10px 18px;display:flex;align-items:center;gap:10px}
+.navbar h1{margin:0;font-size:15px;font-weight:800;color:#fff}.navbar h1 b{color:var(--accent)}
+.navbar .sub{font-size:11px;color:var(--muted)}
+.toolbar{background:var(--panel);border-bottom:1px solid var(--border);padding:8px 18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 9px;font-size:12px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+.main{flex:1;display:flex;min-height:0}
+#graph{flex:1;min-width:0;background:radial-gradient(circle at 30% 20%,#101a2e,#0b0f16 72%)}
+.side{width:360px;flex:0 0 auto;background:var(--panel);border-left:1px solid var(--border);overflow-y:auto;padding:14px}
+.side h3{margin:0 0 8px;font-size:15px;font-weight:800}
+.row{display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed var(--border)}
+.row .k{width:88px;flex:0 0 auto;font-size:10px;text-transform:uppercase;color:var(--muted)}
+.row .v{flex:1;font-size:12px;word-break:break-word}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+pre{margin:8px 0 0;padding:8px;border-radius:6px;background:#0a1220;border:1px solid var(--border);font-size:10px;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto;color:#9aa0b0}
+.legend{position:absolute;left:14px;bottom:14px;background:rgba(15,23,42,.85);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--muted);max-width:520px}
+.legend .lg{display:inline-flex;align-items:center;gap:5px;margin:2px 8px 2px 0}.sw{width:9px;height:9px;border-radius:2px}
+</style></head>
+<body>
+<div class="navbar"><h1>UniShield <b>Attack Flow</b></h1><span class="sub">ordered kill chain (left → right) · demo</span></div>
+<div class="toolbar">
+  <select id="sel"></select>
+  <button id="zin">+</button><button id="zout">−</button><button id="fit">Fit</button>
+  <span style="flex:1"></span>
+  <span class="sub">left → right = attack progression · click a node for details</span>
+</div>
+<div class="main">
+  <div id="graph"><div class="legend" id="legend"></div></div>
+  <div class="side" id="side"><h3>Step details</h3><div class="ph" style="color:var(--muted);font-size:12px">Click a node to see the step details and raw log.</div></div>
+</div>
+<script>
+const DATA = [{"id": "1ecb6b53", "type": "UEBA_ANOMALY", "host": "COREGENIX", "sev": "HIGH", "risk": 65, "events": [{"t": "18:25:48", "rule": "92205", "level": 9, "tech": ["Ingress Tool Transfer"], "tac": ["Command and Control"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Powershell process created an executable file in Windows root folder", "log": "\"File created:\r\nRuleName: technique_id=T1059.001,technique_name=PowerShell\r\nUtcTime: 2026-10-03 12:55:47.547\r\nProcessGuid: {52320f43-fb52-6ac0-8672-180000006100}\r\nProcessId: 6392\r\nImage: C:\\WINDOWS\\system32\\WindowsPowerShell\\v1.0\\powershell.exe\r\nTargetFilename: C:\\Windows\\SystemTemp\\__PSScriptPolicy"}, {"t": "18:26:00", "rule": "60011", "level": 5, "tech": [], "tac": [], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Windows error event.", "log": "\"Task Scheduler failed to launch action \"%windir%\\System32\\LocationNotificationWindows.exe\" in instance \"{b8fddb2c-cf72-4e50-9a78-2a9c34b46df9}\" of task \"\\Microsoft\\Windows\\Location\\Notifications\". Additional Data: Error Value: 2147942402.\""}, {"t": "18:26:00", "rule": "60011", "level": 5, "tech": [], "tac": [], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Windows error event.", "log": "\"Task Scheduler failed to start \"\\Microsoft\\Windows\\Location\\Notifications\" task for user \"COREGENIX\\Administrator\". Additional Data: Error Value: 2147942402.\""}, {"t": "18:31:01", "rule": "100911", "level": 8, "tech": ["Access Token Manipulation", "Abuse Elevation Control Mechanism"], "tac": ["Defense Evasion", "Privilege Escalation"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "svchost.exe requested SeTcbPrivilege under interactive account Administrator - review service config", "log": "{\"win\":{\"system\":{\"providerName\":\"Microsoft-Windows-Security-Auditing\",\"providerGuid\":\"{54849625-5478-4994-a5ba-3e3b0328c30d}\",\"eventID\":\"4673\",\"version\":\"0\",\"level\":\"0\",\"task\":\"13056\",\"opcode\":\"0\",\"keywords\":\"0x8010000000000000\",\"systemTime\":\"2026-10-03T13:01:00.4344014Z\",\"eventRecordID\":\"20849484\""}, {"t": "18:45:33", "rule": "92154", "level": 4, "tech": ["Scheduled Task"], "tac": ["Execution", "Persistence", "Privilege Escalation"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "log": "\"Image loaded:\r\nRuleName: technique_id=T1053,technique_name=Scheduled Task\r\nUtcTime: 2026-10-03 13:15:32.380\r\nProcessGuid: {52320f43-fff3-6ac0-7d73-180000006100}\r\nProcessId: 2732\r\nImage: C:\\Windows\\UUS\\amd64\\MoUsoCoreWorker.exe\r\nImageLoaded: C:\\Windows\\System32\\taskschd.dll\r\nFileVersion: 10.0.26100."}]}, {"id": "62a02344", "type": "UEBA_ANOMALY", "host": "COREGENIX", "sev": "HIGH", "risk": 65, "events": [{"t": "05:05:59", "rule": "92154", "level": 4, "tech": ["Scheduled Task"], "tac": ["Execution", "Persistence", "Privilege Escalation"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "log": "\"Image loaded:\r\nRuleName: technique_id=T1053,technique_name=Scheduled Task\r\nUtcTime: 2026-10-02 23:35:58.941\r\nProcessGuid: {52320f43-3fb5-6ac0-b859-180000006100}\r\nProcessId: 22244\r\nImage: C:\\Windows\\System32\\sppsvc.exe\r\nImageLoaded: C:\\Windows\\System32\\taskschd.dll\r\nFileVersion: 10.0.26100.5074 (Win"}, {"t": "05:18:09", "rule": "60011", "level": 5, "tech": [], "tac": [], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Windows error event.", "log": "\"Task Scheduler failed to launch action \"%windir%\\System32\\LocationNotificationWindows.exe\" in instance \"{912dc523-0da5-4949-8f41-d7c133f226ff}\" of task \"\\Microsoft\\Windows\\Location\\Notifications\". Additional Data: Error Value: 2147942402.\""}, {"t": "05:18:09", "rule": "60011", "level": 5, "tech": [], "tac": [], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Windows error event.", "log": "\"Task Scheduler failed to start \"\\Microsoft\\Windows\\Location\\Notifications\" task for user \"COREGENIX\\Administrator\". Additional Data: Error Value: 2147942402.\""}, {"t": "05:25:14", "rule": "91815", "level": 4, "tech": ["Process Discovery"], "tac": ["Discovery"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Powershell executing process discovery", "log": "\"Creating Scriptblock text (3 of 5):\r\ny;\n            }\n            $update.CVE = ($_.CveIDs | ForEach-Object { ($_ | Out-String).Trim() }) -join \", \";\n            $update.'Support URL' = $_.SupportUrl;\n            $update.A1_Key = $_.Identity.UpdateId;\n            $update.($CONFIG.SizeColumnName) = "}, {"t": "05:33:57", "rule": "100911", "level": 8, "tech": ["Access Token Manipulation", "Abuse Elevation Control Mechanism"], "tac": ["Defense Evasion", "Privilege Escalation"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "svchost.exe requested SeTcbPrivilege under interactive account Administrator - review service config", "log": "{\"win\":{\"system\":{\"providerName\":\"Microsoft-Windows-Security-Auditing\",\"providerGuid\":\"{54849625-5478-4994-a5ba-3e3b0328c30d}\",\"eventID\":\"4673\",\"version\":\"0\",\"level\":\"0\",\"task\":\"13056\",\"opcode\":\"0\",\"keywords\":\"0x8010000000000000\",\"systemTime\":\"2026-10-03T00:03:56.5368361Z\",\"eventRecordID\":\"19757996\""}, {"t": "02:45:54", "rule": "92154", "level": 4, "tech": [], "tac": [], "host": "COREGENIX", "user": "", "src": "", "dst": "", "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "log": "Image loaded:\r\nRuleName: technique_id=T1053,technique_name=Scheduled Task\r\nUtcTime: 2026-10-02 21:15:53.171\r\nProcessGuid: {52320f43-1edf-6ac0-8955-180000006100}\r\nProcessId: 26100\r\nImage: C:\\Windows\\System32\\sppsvc.exe\r\nImageLoaded: C:\\Windows\\System32\\taskschd.dll\r\nFileVersion: 10.0.26100.5074 (WinBuild.160101.0800)\r\nDescription: Task Scheduler COM API\r\nProduct: Microsoft\u00ae Windows\u00ae Operating System\r\nCompany: Microsoft Corporation\r\nOriginalFileName: taskschd.dll\r\nHashes: SHA1=BF09E52372CF6663743A"}]}, {"id": "021f43b2", "type": "UEBA_ANOMALY", "host": "COREGENIX", "sev": "HIGH", "risk": 65, "events": [{"t": "14:45:39", "rule": "92154", "level": 4, "tech": ["Scheduled Task"], "tac": ["Execution", "Persistence", "Privilege Escalation"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "log": "\"Image loaded:\r\nRuleName: technique_id=T1053,technique_name=Scheduled Task\r\nUtcTime: 2026-10-03 09:15:37.977\r\nProcessGuid: {52320f43-c7b6-6ac0-f46b-180000006100}\r\nProcessId: 14696\r\nImage: C:\\Windows\\System32\\taskhostw.exe\r\nImageLoaded: C:\\Windows\\System32\\taskschd.dll\r\nFileVersion: 10.0.26100.5074 ("}, {"t": "14:46:28", "rule": "100911", "level": 8, "tech": ["Access Token Manipulation", "Abuse Elevation Control Mechanism"], "tac": ["Defense Evasion", "Privilege Escalation"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "svchost.exe requested SeTcbPrivilege under interactive account Administrator - review service config", "log": "{\"win\":{\"system\":{\"providerName\":\"Microsoft-Windows-Security-Auditing\",\"providerGuid\":\"{54849625-5478-4994-a5ba-3e3b0328c30d}\",\"eventID\":\"4673\",\"version\":\"0\",\"level\":\"0\",\"task\":\"13056\",\"opcode\":\"0\",\"keywords\":\"0x8010000000000000\",\"systemTime\":\"2026-10-03T09:16:27.5493521Z\",\"eventRecordID\":\"20534153\""}, {"t": "14:46:28", "rule": "100911", "level": 8, "tech": ["Access Token Manipulation", "Abuse Elevation Control Mechanism"], "tac": ["Defense Evasion", "Privilege Escalation"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "svchost.exe requested SeTcbPrivilege under interactive account Administrator - review service config", "log": "{\"win\":{\"system\":{\"providerName\":\"Microsoft-Windows-Security-Auditing\",\"providerGuid\":\"{54849625-5478-4994-a5ba-3e3b0328c30d}\",\"eventID\":\"4673\",\"version\":\"0\",\"level\":\"0\",\"task\":\"13056\",\"opcode\":\"0\",\"keywords\":\"0x8010000000000000\",\"systemTime\":\"2026-10-03T09:16:27.5930871Z\",\"eventRecordID\":\"20534155\""}, {"t": "14:46:32", "rule": "92154", "level": 4, "tech": ["Scheduled Task"], "tac": ["Execution", "Persistence", "Privilege Escalation"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "log": "\"Image loaded:\r\nRuleName: technique_id=T1053,technique_name=Scheduled Task\r\nUtcTime: 2026-10-03 09:16:31.025\r\nProcessGuid: {52320f43-c7b7-6ac0-f86b-180000006100}\r\nProcessId: 20924\r\nImage: C:\\Windows\\System32\\sppsvc.exe\r\nImageLoaded: C:\\Windows\\System32\\taskschd.dll\r\nFileVersion: 10.0.26100.5074 (Win"}, {"t": "15:05:45", "rule": "91815", "level": 4, "tech": ["Process Discovery"], "tac": ["Discovery"], "host": "COREGENIX", "user": "", "src": "192.168.1.117", "dst": "192.168.1.117", "desc": "Powershell executing process discovery", "log": "\"Creating Scriptblock text (3 of 4):\r\n{'Possibly'}\n            }\n            # TODO: make sure we add only one package per UpdateId (the one with the highest RevisionNumber)\n            $update.'Update For' = 'None';\n            $update.'Update Type' = 'Unknown';\n            if ($_.Categories.count "}]}];
+const TAC_COLOR={'Reconnaissance':'#0ea5e9','Initial Access':'#f97316','Execution':'#8b5cf6','Persistence':'#14b8a6','Privilege Escalation':'#eab308','Defense Evasion':'#a78bfa','Credential Access':'#ef4444','Discovery':'#22c55e','Lateral Movement':'#06b6d4','Collection':'#84cc16','Command and Control':'#e11d48','Exfiltration':'#f43f5e','Impact':'#dc2626'};
+const sevName=l=>l>=12?'critical':l>=7?'high':l>=4?'medium':'low';
+const sevCol=l=>l>=12?'#ef4444':l>=7?'#f59e0b':l>=4?'#eab308':'#22c55e';
+let net=null,CUR=0,SEL=null,NODES=[];
+function primaryTac(ts){const known=Object.keys(TAC_COLOR);const s=(ts||[]).filter(t=>known.includes(t));return s[0]||'Unmapped';}
+function render(){
+  const inc=DATA[CUR];
+  const evs=inc.events.map((e,i)=>({...e,i}));
+  const order=[...evs].sort((a,b)=>a.t<b.t?-1:1);
+  const colorFor=t=>TAC_COLOR[t]||'#64748b';
+  const nodes=order.map((e,idx)=>{
+    const tac=primaryTac(e.tac), c=colorFor(tac);
+    return {id:e.i, label:`${(e.tech&&e.tech[0])||'(no technique)'}
+${e.t} · ${tac}`, shape:'box', margin:12, borderWidth:2,
+      color:{background:'#0f1a2e',border:c,highlight:{background:'#16233f',border:'#F97316'}},
+      font:{color:'#e2e8f0',size:12,multi:true,align:'left',face:'Segoe UI'}, shapeProperties:{borderRadius:8},
+      level:idx, ev:e, tac};
+  });
+  const edges=[];
+  for(let k=0;k<order.length-1;k++) edges.push({from:order[k].i,to:order[k+1].i,arrows:'to',color:{color:'#64748b'},width:1.6,smooth:{type:'cubicBezier',forceDirection:'horizontal',roundness:.4}});
+  NODES=nodes;
+  const tacUsed=[...new Set(nodes.map(n=>n.tac))];
+  document.getElementById('legend').innerHTML='<b style="color:#e2e8f0">Tactic</b> '+tacUsed.map(t=>`<span class="lg"><span class="sw" style="background:${colorFor(t)}"></span>${t}</span>`).join('')+'<div style="margin-top:4px">Node border colour = ATT&amp;CK tactic · label = technique · time</div>';
+  net=new vis.Network(document.getElementById('graph'),{nodes:new vis.DataSet(nodes),edges:new vis.DataSet(edges)},{
+    layout:{hierarchical:{enabled:true,direction:'LR',sortMethod:'directed',levelSeparation:260,nodeSpacing:120,treeSpacing:160}},
+    physics:false,
+    interaction:{hover:true,tooltipDelay:120,dragNodes:true,dragView:true,zoomView:true},
+    edges:{arrows:'to'}
+  });
+  net.on('click',p=>{ if(p.nodes.length){ SEL=nodes.find(n=>n.id===p.nodes[0]).ev; drawDetail(); } });
+  setTimeout(()=>{ net.fit({animation:false}); if(net.getScale()>1.15) net.moveTo({scale:1.15}); }, 300);
+}
+function drawDetail(){
+  const s=document.getElementById('side');
+  if(!SEL){s.innerHTML='<h3>Step details</h3><div style="color:var(--muted);font-size:12px">Click a node…</div>';return;}
+  const e=SEL;
+  s.innerHTML=`<h3>Step details</h3>
+    <div class="row"><div class="k">Time</div><div class="v mono">${e.t}</div></div>
+    <div class="row"><div class="k">Technique</div><div class="v">${(e.tech||[]).join(', ')||'-'}</div></div>
+    <div class="row"><div class="k">Tactics</div><div class="v">${(e.tac||[]).join(', ')||'-'}</div></div>
+    <div class="row"><div class="k">Rule</div><div class="v mono">${e.rule}</div></div>
+    <div class="row"><div class="k">Level</div><div class="v">${e.level} (${sevName(e.level)})</div></div>
+    <div class="row"><div class="k">Host</div><div class="v">${e.host||'-'}</div></div>
+    <div class="row"><div class="k">User</div><div class="v">${e.user||'-'}</div></div>
+    <div class="row"><div class="k">Source IP</div><div class="v mono">${e.src||'-'}</div></div>
+    <div class="row"><div class="k">Dest IP</div><div class="v mono">${e.dst||'-'}</div></div>
+    <div class="row"><div class="k">Description</div><div class="v">${e.desc||'-'}</div></div>
+    ${e.log?`<div class="k" style="font-size:10px;text-transform:uppercase;color:var(--muted);margin-top:8px">Raw log</div><pre>${String(e.log).replace(/</g,'&lt;')}</pre>`:''}`;
+}
+const sel=document.getElementById('sel');
+DATA.forEach((inc,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${inc.type} · ${inc.host} · ${inc.id}`;sel.appendChild(o);});
+sel.onchange=()=>{CUR=+sel.value;SEL=null;drawDetail();render();};
+document.getElementById('zin').onclick=()=>net&&net.moveTo({scale:net.getScale()*1.25});
+document.getElementById('zout').onclick=()=>net&&net.moveTo({scale:net.getScale()*0.8});
+document.getElementById('fit').onclick=()=>net&&net.fit({animation:true});
+render();
+</script></body></html>

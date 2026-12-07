@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>U360 NOC - All Captured Telemetry</title>
+<style>
+:root {
+  --bg:#0a0e1a; --surface:#111827; --border:#1e293b;
+  --accent:#3b82f6; --danger:#ef4444; --success:#22c55e;
+  --warn:#f59e0b; --muted:#64748b; --text:#e2e8f0;
+  --subtext:#94a3b8; --mono:'JetBrains Mono',monospace;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--bg); color:var(--text); font-family:system-ui,sans-serif; font-size:14px; padding:20px; }
+.header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+.header h1 { font-size:20px; font-weight:700; }
+.header .dot { width:8px; height:8px; background:var(--success); border-radius:50%; display:inline-block; margin-right:8px; animation:pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.header .time { font-size:12px; color:var(--muted); }
+.section { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:16px; }
+.section-title { font-size:14px; font-weight:600; color:var(--text); margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+.section-title .count { font-size:11px; color:var(--muted); font-weight:400; }
+.grid-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+.metric-card { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; }
+.metric-card .label { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.5px; }
+.metric-card .value { font-size:20px; font-weight:700; margin-top:2px; }
+.metric-card .sub { font-size:10px; color:var(--subtext); margin-top:2px; }
+.bar-bg { height:4px; background:var(--border); border-radius:2px; overflow:hidden; margin-top:4px; }
+.bar-fill { height:100%; border-radius:2px; transition:width 0.5s; }
+.agent-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; }
+.agent-card { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; cursor:pointer; transition:border-color 0.2s; }
+.agent-card:hover { border-color:var(--accent); }
+.agent-card .name { font-size:13px; font-weight:600; }
+.agent-card .os { font-size:10px; color:var(--muted); }
+.agent-card .detail-row { display:flex; justify-content:space-between; font-size:11px; padding:2px 0; }
+.agent-card .detail-row span:last-child { color:var(--subtext); font-family:var(--mono); }
+.agent-card.expanded { border-color:var(--accent); grid-column:1/-1; }
+.agent-detail { display:none; margin-top:8px; padding-top:8px; border-top:1px solid var(--border); }
+.agent-card.expanded .agent-detail { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.agent-detail h4 { font-size:11px; color:var(--muted); margin-bottom:4px; grid-column:1/-1; }
+.agent-detail .item { font-size:11px; padding:2px 0; color:var(--subtext); font-family:var(--mono); }
+.item-list { max-height:120px; overflow-y:auto; }
+.summary-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:8px; }
+.alert-item { display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--border); font-size:12px; }
+.alert-item:last-child { border-bottom:none; }
+.btn { padding:3px 8px; border-radius:4px; border:1px solid; cursor:pointer; font-size:10px; background:transparent; }
+.btn-ack { border-color:var(--warn); color:var(--warn); }
+.btn-resolve { border-color:var(--success); color:var(--success); }
+.sla-bar { display:flex; align-items:center; gap:8px; padding:4px 0; }
+.sla-bar .name { min-width:200px; }
+.sla-bar .bar { flex:1; height:6px; background:var(--border); border-radius:3px; overflow:hidden; }
+.sla-bar .pct { min-width:50px; text-align:right; font-family:var(--mono); font-size:12px; }
+.tab-bar { display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+.tab-btn { padding:4px 12px; border-radius:16px; border:1px solid var(--border); background:transparent; color:var(--subtext); cursor:pointer; font-size:11px; }
+.tab-btn.active { border-color:var(--accent); color:var(--accent); background:rgba(59,130,246,0.08); }
+.tab-btn:hover { border-color:var(--accent); }
+table { width:100%; border-collapse:collapse; font-size:11px; }
+th { text-align:left; padding:6px 8px; color:var(--muted); font-weight:600; border-bottom:1px solid var(--border); }
+td { padding:6px 8px; border-bottom:1px solid var(--border); }
+.inventory-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; }
+.inv-card { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px; }
+.inv-card .title { font-size:11px; font-weight:600; color:var(--text); margin-bottom:2px; }
+.inv-card .stat { font-size:18px; font-weight:700; color:var(--accent); }
+.inv-card .desc { font-size:9px; color:var(--muted); margin-top:2px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div><span class="dot"></span><strong>U360 NOC</strong> — All Captured Telemetry</div>
+  <div class="time">Last updated: <span id="last-updated">—</span> &middot; <span id="device-count">0</span> devices &middot; <span id="agent-count">0</span> hosts</div>
+</div>
+
+<!-- SECTION 1: NETWORK DEVICE -->
+<div class="section" id="section-device">
+  <div class="section-title">🌐 Network Device <span class="count" id="device-name"></span></div>
+  <div class="grid-cards" id="device-cards"></div>
+  <div style="margin-top:8px">
+    <div style="font-size:11px;color:var(--subtext)" id="device-mem-detail"></div>
+    <div class="bar-bg"><div class="bar-fill" id="device-mem-bar" style="width:0%"></div></div>
+  </div>
+</div>
+
+<!-- SECTION 2: HOSTS (Wazuh Agents) -->
+<div class="section">
+  <div class="section-title">🖥️ Hosts <span class="count" id="hosts-count"></span></div>
+  <div class="tab-bar" id="host-tabs"></div>
+  <div class="agent-grid" id="agent-cards"></div>
+</div>
+
+<!-- SECTION 3: INVENTORY OVERVIEW -->
+<div class="section">
+  <div class="section-title">📦 Wazuh Inventory Summary</div>
+  <div class="inventory-grid" id="inventory-grid"></div>
+</div>
+
+<!-- SECTION 4: ALERTS -->
+<div class="section">
+  <div class="section-title">🔔 Active Alerts <span class="count" id="alert-count"></span></div>
+  <div id="alerts-list">No alerts</div>
+</div>
+
+<!-- SECTION 5: SLA -->
+<div class="section">
+  <div class="section-title">📊 SLA Uptime</div>
+  <div id="sla-list">No SLA data</div>
+</div>
+
+<script>
+const API = '/nocapi/api/noc';
+let expandedAgent = null;
+
+async function api(path) {
+  try {
+    const r = await fetch(API + path);
+    return r.ok ? await r.json() : null;
+  } catch(e) { return null; }
+}
+
+function color(val, warn=60, crit=80) {
+  return val > crit ? '#ef4444' : val > warn ? '#f59e0b' : '#22c55e';
+}
+
+function fmtBytes(v) {
+  if (!v) return '0 B';
+  if (v > 1073741824) return (v/1073741824).toFixed(1)+' GB';
+  if (v > 1048576) return (v/1048576).toFixed(1)+' MB';
+  if (v > 1024) return (v/1024).toFixed(1)+' KB';
+  return v+' B';
+}
+
+function escapeHtml(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function loadAll() {
+  const [metricsData, agentsData, alertsData, slaData] = await Promise.all([
+    api('/metrics'),
+    api('/agents'),
+    api('/alerts?limit=10'),
+    api('/sla?days=7')
+  ]);
+
+  renderDevice(metricsData);
+  renderAgents(agentsData);
+  renderAlerts(alertsData);
+  renderSla(slaData);
+  renderInventorySummary(agentsData);
+
+  document.getElementById('last-updated').textContent = new Date().toLocaleTimeString();
+}
+
+// ── SECTION 1: Network Device ──
+function renderDevice(data) {
+  const metrics = data?.metrics || [];
+  const el = document.getElementById('device-cards');
+  const nameEl = document.getElementById('device-name');
+  const memDetail = document.getElementById('device-mem-detail');
+  const memBar = document.getElementById('device-mem-bar');
+
+  if (!metrics.length) {
+    el.innerHTML = '<div style="color:var(--muted);font-size:12px">No SNMP device data</div>';
+    return;
+  }
+
+  const m = metrics[0];
+  nameEl.textContent = '— ' + m.hostname + ' (' + m.device_ip + ')';
+  document.getElementById('device-count').textContent = metrics.length;
+
+  const cpu = m.cpu_usage_pct;
+  const mem = m.mem_usage_pct;
+  const load = m.load_1m;
+  const uptime = m.uptime_ticks || '';
+  const vendor = m.vendor || '?';
+
+  el.innerHTML = [
+    {label:'CPU', value: cpu != null ? cpu+'%' : '--', color: color(cpu, 60, 80), sub: vendor},
+    {label:'Memory', value: mem != null ? mem+'%' : '--', color: color(mem, 60, 80), sub: fmtBytes(m.mem_total_bytes)},
+    {label:'Load (1m)', value: load != null ? load.toFixed(2) : '--', color: '#3b82f6', sub: m.load_5m+' / '+m.load_15m},
+    {label:'Uptime', value: uptime.slice(0,8), color: '#22c55e', sub: 'since last poll'},
+  ].map(c => '<div class="metric-card"><div class="label">'+c.label+'</div><div class="value" style="color:'+c.color+'">'+c.value+'</div><div class="sub">'+c.sub+'</div></div>').join('');
+
+  if (mem != null) {
+    memDetail.textContent = 'Used: ' + fmtBytes(m.mem_used_bytes) + ' / ' + fmtBytes(m.mem_total_bytes) + ' (' + mem + '%)';
+    memBar.style.width = mem + '%';
+    memBar.style.background = color(mem, 60, 80);
+  }
+}
+
+// ── SECTION 2: Hosts ──
+function renderAgents(data) {
+  const agents = data?.agents || [];
+  const el = document.getElementById('agent-cards');
+  const countEl = document.getElementById('hosts-count');
+  const tabsEl = document.getElementById('host-tabs');
+
+  countEl.textContent = '(' + agents.length + ')';
+  document.getElementById('agent-count').textContent = agents.length;
+
+  if (!agents.length) {
+    el.innerHTML = '<div style="color:var(--muted);font-size:12px">No Wazuh agent data</div>';
+    return;
+  }
+
+  // Build tab filters
+  const osTypes = [...new Set(agents.map(a => (a.os_platform||'unknown')))];
+  tabsEl.innerHTML = '<button class="tab-btn active" onclick="filterAgents(\'all\',this)">All ('+agents.length+')</button>' +
+    osTypes.map(os => '<button class="tab-btn" onclick="filterAgents(\''+os+'\',this)">'+os+' ('+agents.filter(a=>a.os_platform===os).length+')</button>').join('');
+
+  renderAgentCards(agents);
+}
+
+let allAgents = [];
+function renderAgentCards(agents) {
+  allAgents = agents;
+  const el = document.getElementById('agent-cards');
+  el.innerHTML = agents.map((a,i) => {
+    const memColor = color(a.mem_usage_pct, 60, 80);
+    const memTotal = a.mem_total ? (a.mem_total > 1073741824 ? (a.mem_total/1073741824).toFixed(1)+'GB' : (a.mem_total/1048576).toFixed(0)+'MB') : '?';
+    const osShort = (a.os_name||'').replace('Microsoft ','').replace(' Pro','').replace(' Enterprise','');
+    return '<div class="agent-card" onclick="toggleAgent('+i+')" id="agent-card-'+i+'">'+
+      '<div class="name">'+escapeHtml(a.hostname)+'</div>'+
+      '<div class="os">'+escapeHtml(osShort)+' | '+ (a.cpu_cores||'?')+' cores | '+memTotal+' RAM</div>'+
+      '<div class="bar-bg" style="margin-top:6px"><div class="bar-fill" style="width:'+a.mem_usage_pct+'%;background:'+memColor+'"></div></div>'+
+      '<div class="detail-row"><span>Memory</span><span style="color:'+memColor+'">'+a.mem_usage_pct+'% ('+fmtBytes(a.mem_used)+' / '+fmtBytes(a.mem_total)+')</span></div>'+
+      '<div class="detail-row"><span>CPU</span><span>'+escapeHtml(a.cpu_name||'-')+'</span></div>'+
+      '<div class="detail-row"><span>Processes</span><span>'+a.processes+'</span></div>'+
+      '<div class="detail-row"><span>Packages</span><span>'+a.packages+'</span></div>'+
+      '<div class="detail-row"><span>Open Ports</span><span>'+a.ports+'</span></div>'+
+      '<div class="detail-row"><span>Interfaces</span><span>'+a.interfaces+'</span></div>'+
+      '<div class="agent-detail" id="agent-detail-'+i+'">'+
+        '<h4>Loading detail...</h4>'+
+      '</div>'+
+    '</div>';
+  }).join('');
+}
+
+function filterAgents(os, btn) {
+  document.querySelectorAll('#host-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (os === 'all') renderAgentCards(allAgents);
+  else renderAgentCards(allAgents.filter(a => a.os_platform === os));
+}
+
+async function toggleAgent(idx) {
+  const card = document.getElementById('agent-card-'+idx);
+  const detail = document.getElementById('agent-detail-'+idx);
+  
+  if (card.classList.contains('expanded')) {
+    card.classList.remove('expanded');
+    expandedAgent = null;
+    return;
+  }
+
+  // Collapse any other expanded card
+  if (expandedAgent !== null) {
+    document.getElementById('agent-card-'+expandedAgent).classList.remove('expanded');
+  }
+
+  card.classList.add('expanded');
+  expandedAgent = idx;
+
+  // Load detail if not loaded
+  if (!detail.dataset.loaded) {
+    detail.innerHTML = '<h4>Loading...</h4>';
+    const agent = allAgents[idx];
+    const agentDetail = await api('/agents/'+encodeURIComponent(agent.agent));
+    if (!agentDetail) { detail.innerHTML = '<h4>Failed to load</h4>'; return; }
+    detail.dataset.loaded = '1';
+
+    let html = '';
+
+    // Processes
+    const procs = agentDetail.processes || [];
+    html += '<h4>Top Processes ('+procs.length+')</h4><div class="item-list">';
+    procs.slice(0,8).forEach(p => {
+      html += '<div class="item">'+escapeHtml(p.name||p.process_name||'')+' (PID: '+(p.pid||'')+')</div>';
+    });
+    html += '</div>';
+
+    // Ports
+    const ports = agentDetail.ports || [];
+    html += '<h4>Open Ports ('+ports.length+')</h4><div class="item-list">';
+    ports.slice(0,8).forEach(p => {
+      const dest = p.destination || {};
+      const net = p.network || {};
+      const proc = p.process || {};
+      html += '<div class="item">'+(dest.ip||'')+':'+(dest.port||'')+' ('+(net.transport||'')+') ['+(proc.name||'')+']</div>';
+    });
+    html += '</div>';
+
+    // Packages
+    const pkgs = agentDetail.packages_detail || [];
+    html += '<h4>Top Packages ('+pkgs.length+')</h4><div class="item-list">';
+    pkgs.slice(0,8).forEach(p => {
+      html += '<div class="item">'+escapeHtml(p.name||'')+' v'+(p.version||'')+'</div>';
+    });
+    html += '</div>';
+
+    // Interfaces
+    const ifaces = agentDetail.interfaces_detail || [];
+    html += '<h4>Interfaces ('+ifaces.length+')</h4><div class="item-list">';
+    ifaces.slice(0,8).forEach(i => {
+      html += '<div class="item">'+escapeHtml(i.name||'')+' ('+(i.type||'')+') ['+(i.state||'')+']</div>';
+    });
+    html += '</div>';
+
+    detail.innerHTML = html;
+  }
+}
+
+// ── SECTION 3: Inventory Summary ──
+function renderInventorySummary(agentsData) {
+  const agents = agentsData?.agents || [];
+  const el = document.getElementById('inventory-grid');
+  
+  let totalCores = 0, totalMem = 0, totalProcs = 0, totalPkgs = 0, totalPorts = 0, totalIfaces = 0, highMem = 0;
+  agents.forEach(a => {
+    totalCores += a.cpu_cores || 0;
+    totalMem += a.mem_total || 0;
+    totalProcs += a.processes || 0;
+    totalPkgs += a.packages || 0;
+    totalPorts += a.ports || 0;
+    totalIfaces += a.interfaces || 0;
+    if ((a.mem_usage_pct||0) > 80) highMem++;
+  });
+
+  const inventory = [
+    {title:'Total Hosts', stat: agents.length, desc: 'Wazuh agents reporting', color: '#3b82f6'},
+    {title:'Total CPU Cores', stat: totalCores, desc: 'Across all hosts', color: '#8b5cf6'},
+    {title:'Total RAM', stat: fmtBytes(totalMem), desc: 'Across all hosts', color: '#22c55e'},
+    {title:'Total Processes', stat: totalProcs, desc: 'Running processes', color: '#f59e0b'},
+    {title:'Total Packages', stat: totalPkgs, desc: 'Installed software', color: '#3b82f6'},
+    {title:'Total Ports', stat: totalPorts, desc: 'Open connections', color: '#8b5cf6'},
+    {title:'Total Interfaces', stat: totalIfaces, desc: 'Network interfaces', color: '#22c55e'},
+    {title:'High Memory', stat: highMem, desc: 'Hosts > 80% usage', color: highMem > 0 ? '#ef4444' : '#22c55e'},
+  ];
+
+  el.innerHTML = inventory.map(i => 
+    '<div class="inv-card"><div class="title">'+i.title+'</div><div class="stat" style="color:'+i.color+'">'+i.stat+'</div><div class="desc">'+i.desc+'</div></div>'
+  ).join('');
+}
+
+// ── SECTION 4: Alerts ──
+function renderAlerts(data) {
+  const alerts = data?.alerts || [];
+  const el = document.getElementById('alerts-list');
+  document.getElementById('alert-count').textContent = '('+alerts.length+')';
+
+  if (!alerts.length) {
+    el.innerHTML = '<div style="color:var(--muted);font-size:12px">No active alerts</div>';
+    return;
+  }
+
+  el.innerHTML = alerts.map(a => {
+    const sevColor = {critical:'#ef4444', warning:'#f59e0b', info:'#3b82f6'}[a.severity] || '#64748b';
+    const badge = a.status === 'acknowledged' ? '<span style="color:var(--warn);font-size:10px;margin-left:4px">[ACKED]</span>' :
+                 a.status === 'escalated' ? '<span style="color:var(--danger);font-size:10px;margin-left:4px">[ESCALATED]</span>' :
+                 a.status === 'resolved' ? '<span style="color:var(--success);font-size:10px;margin-left:4px">[RESOLVED]</span>' : '';
+    return '<div class="alert-item"><div><span style="color:'+sevColor+';font-weight:600">['+a.severity.toUpperCase()+']</span> '+escapeHtml(a.message)+badge+'</div>'+
+      '<div style="display:flex;gap:4px;align-items:center">'+
+      '<span style="font-size:10px;color:var(--muted)">'+(a.timestamp ? new Date(a.timestamp).toLocaleTimeString() : '')+'</span>'+
+      (a.status === 'active' ? '<button class="btn btn-ack">Ack</button>' : '')+
+      (a.status !== 'resolved' ? '<button class="btn btn-resolve">Resolve</button>' : '')+
+      '</div></div>';
+  }).join('');
+}
+
+// ── SECTION 5: SLA ──
+function renderSla(data) {
+  const devices = data?.devices || [];
+  const el = document.getElementById('sla-list');
+
+  if (!devices.length) {
+    el.innerHTML = '<div style="color:var(--muted);font-size:12px">No SLA data</div>';
+    return;
+  }
+
+  el.innerHTML = devices.map(d => {
+    const sla = d.daily_sla_pct || 0;
+    const slaColor = sla >= 99.9 ? '#22c55e' : sla >= 99 ? '#f59e0b' : '#ef4444';
+    return '<div class="sla-bar"><span class="name">'+escapeHtml(d.hostname)+'</span>'+
+      '<div class="bar"><div style="height:100%;width:'+sla+'%;background:'+slaColor+';border-radius:3px"></div></div>'+
+      '<span class="pct" style="color:'+slaColor+'">'+sla.toFixed(2)+'%</span></div>';
+  }).join('');
+}
+
+// ── Auto-refresh ──
+loadAll();
+setInterval(loadAll, 30000);
+</script>
+</body>
+</html>

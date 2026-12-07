@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>soc-ui</title>
+    <script>
+      // U360 ES source toggle (lab vs remote).
+      // Set the ES base used by the UI's incident queries.
+      //   ?es=lab     -> local lab OpenSearch  (/es -> 127.0.0.1:9200)
+      //   ?es=remote  -> remote xIoTz OpenSearch (/es-remote -> 192.168.1.117:62006)
+      // Persists in localStorage so the choice survives navigation.
+      (function () {
+        var KEY = 'u360_es_base';
+        try {
+          var p = new URLSearchParams(location.search);
+          var want = p.get('es');
+          if (want === 'remote') { localStorage.setItem(KEY, '/es-remote'); }
+          else if (want === 'lab') { localStorage.removeItem(KEY); }
+          var base = localStorage.getItem(KEY) || '/es';
+          window.__U360_ES_BASE__ = base;
+          // tiny indicator in the corner
+          var d = document.createElement('div');
+          d.style.cssText = 'position:fixed;top:4px;right:4px;z-index:99999;' +
+            'font:11px monospace;background:' + (base === '/es' ? '#334155' : '#7c2d12') + ';' +
+            'color:#e2e8f0;padding:3px 8px;border-radius:4px;cursor:pointer;';
+          d.textContent = 'ES: ' + (base === '/es' ? 'LAB' : 'REMOTE');
+          d.title = 'Click to switch ES source (lab/remote)';
+          d.onclick = function () {
+            var cur = localStorage.getItem(KEY) || '/es';
+            var next = (cur === '/es') ? 'remote' : 'lab';
+            // Update the URL param too, otherwise the inline loader below
+            // re-applies the old ?es= value on reload and the toggle appears dead.
+            var u = new URL(location.href);
+            u.searchParams.set('es', next);
+            location.href = u.toString();
+          };
+          document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(d); });
+        } catch (e) {}
+      })();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+        <script>
+      window.__u360_errors = [];
+      window.onerror = function(msg, url, line, col, err) {
+        window.__u360_errors.push({msg:msg, url:url, line:line, col:col, time:Date.now()});
+        var overlay = document.getElementById('u360-error-overlay');
+        if (!overlay) {
+          overlay = document.createElement('div');
+          overlay.id = 'u360-error-overlay';
+          overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:999999;background:rgba(0,0,0,0.9);color:#fca5a5;font:13px monospace;padding:20px;overflow:auto;display:flex;flex-direction:column;gap:10px;';
+          var title = document.createElement('div');
+          title.style.cssText = 'font-size:16px;font-weight:bold;color:#ef4444;margin-bottom:10px;';
+          title.textContent = 'U360 Error Detected';
+          overlay.appendChild(title);
+          var detail = document.createElement('div');
+          detail.style.cssText = 'color:#94a3b8;white-space:pre-wrap;word-break:break-all;flex:1;overflow:auto;';
+          detail.textContent = 'Error: ' + msg + ' At: ' + url + ':' + line + ':' + col;
+          overlay.appendChild(detail);
+          var btn = document.createElement('button');
+          btn.textContent = 'Reload';
+          btn.style.cssText = 'margin-top:10px;padding:8px 16px;background:#3b82f6;color:white;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:fit-content;';
+          btn.onclick = function() { location.reload(); };
+          overlay.appendChild(btn);
+          document.body.appendChild(overlay);
+        }
+        return false;
+      };
+    </script>
+    <script>
+      window.__u360TriageReport = function (url, mode) {
+        var id = 'u360-triage-overlay';
+        var existing = document.getElementById(id); if (existing) existing.remove();
+        if (!document.getElementById('u360-triage-style')) {
+          var st = document.createElement('style'); st.id = 'u360-triage-style';
+          st.textContent = '@keyframes u360spin{to{transform:rotate(360deg)}}';
+          document.head.appendChild(st);
+        }
+        var ov = document.createElement('div'); ov.id = id;
+        ov.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(6,10,20,.72);display:flex;align-items:center;justify-content:center;';
+        ov.innerHTML = '<div style="background:#111827;border:1px solid #2c3542;border-radius:10px;padding:22px 28px;text-align:center;color:#e2e8f0;font:14px Segoe UI,Arial,sans-serif;min-width:300px;max-width:360px">'
+          + '<div style="width:34px;height:34px;margin:0 auto 12px;border:3px solid #f26722;border-top-color:transparent;border-radius:50%;animation:u360spin 1s linear infinite"></div>'
+          + '<div id="u360-triage-msg" style="font-weight:600;color:#fff">Creating report&hellip;</div>'
+          + '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Usually 20-40 seconds the first time; instant after that.</div>'
+          + '</div>';
+        document.body.appendChild(ov);
+        function setMsg(t, c) { var el = document.getElementById('u360-triage-msg'); if (el) { el.textContent = t; if (c) el.style.color = c; } }
+        function close(ms) { setTimeout(function () { ov.remove(); }, ms); }
+        var part = (url.split('/report/')[1] || 'incident').split('?')[0] || 'incident';
+        fetch(url, { credentials: 'omit' }).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status + (r.status === 403 ? ' (not allowed from this network)' : ''));
+          return r.blob();
+        }).then(function (b) {
+          var u = URL.createObjectURL(b);
+          if (mode === 'pdf') {
+            var a = document.createElement('a'); a.href = u; a.download = 'triage-' + part + '.pdf';
+            document.body.appendChild(a); a.click(); a.remove();
+            setMsg('Report ready - download started');
+            setTimeout(function () { URL.revokeObjectURL(u); }, 8000);
+            close(1500);
+          } else {
+            window.open(u, '_blank', 'noopener');
+            setMsg('Report ready');
+            setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+            close(800);
+          }
+        }).catch(function (e) { setMsg('Report failed: ' + (e.message || 'network error'), '#fca5a5'); close(5000); });
+      };
+    </script>
+    <script type="module" crossorigin src="/u360/assets/index-pPwWs_v8.js?v=20261001081031"></script>
+    <link rel="stylesheet" crossorigin href="/u360/assets/index-BDu9nK-B.css">
+    <style>
+      .chat-content h1, .chat-content h2, .chat-content h3 { margin: 12px 0 6px; color: #e2e8f0; }
+      .chat-content h2 { font-size: 15px; font-weight: 700; }
+      .chat-content h3 { font-size: 14px; font-weight: 600; }
+      .chat-content p { margin: 6px 0; }
+      .chat-content ul, .chat-content ol { margin: 4px 0; padding-left: 20px; }
+      .chat-content li { margin: 2px 0; }
+      .chat-content table { border-collapse: collapse; margin: 8px 0; font-size: 11px; width: 100%; }
+      .chat-content th, .chat-content td { border: 1px solid #334155; padding: 4px 8px; text-align: left; }
+      .chat-content th { background: #1e293b; color: #94a3b8; font-weight: 600; }
+      .chat-content td { color: #cbd5e1; }
+      .chat-content strong { color: #f1f5f9; }
+      .chat-content code { background: #1e293b; padding: 1px 4px; border-radius: 3px; font-size: 11px; color: #93c5fd; }
+      .chat-content hr { border: none; border-top: 1px solid #334155; margin: 12px 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

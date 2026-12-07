@@ -1,0 +1,19 @@
+# secrets / notes — never commit
+/api
+*.secret
+.env
+
+# large binary installers / artifacts (not source — hosted separately)
+*.exe
+*.exe.bak*
+*.deb
+*.rpm
+*.wpk
+*.msi
+*.pkg
+*.zip
+velociraptor-client*
+
+# OS / editor junk
+Thumbs.db
+.DS_Store

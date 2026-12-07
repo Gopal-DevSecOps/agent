@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UniShield SOC · Rules Health — AI Detection Gap Analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+:root{
+  --bg:#f8f9fc; --surface:#fff; --raised:#f0f2f4; --sunken:#f3f4f6;
+  --sidebar:#fff; --navbar:#fff; --border:#e5e7eb; --border-subtle:#e8eaed;
+  --text:#1f2328; --muted:#5f6368; --accent:#EF843C; --accent-hover:#e8681a;
+  --critical:#ea1010; --high:#e75d0d; --medium:#fba609; --low:#28af59; --info:#2563eb;
+  --sidebar-accent:#f59e0b; --table-head:#f0f2f4; --row-hover:rgb(239 132 60/.06);
+  --shadow:0 1px 3px rgba(0,0,0,.06); --chip-bg:rgba(239,132,60,.10);
+  --sev-crit-bg:#fdecec; --sev-crit-tx:#b30d0d; --sev-high-bg:#fdeee2; --sev-high-tx:#b34708;
+  --sev-med-bg:#fdf5e3; --sev-med-tx:#8a5a00; --sev-low-bg:#e8f7ee; --sev-low-tx:#136c37;
+  --sev-info-bg:#e8effd; --sev-info-tx:#1a4fb5; --ok-bg:#e8f7ee; --neutral-bg:#eef0f3;
+}
+[data-theme="dark"]{
+  --bg:#181818; --surface:#1F1F1F; --raised:#313131; --sunken:#2a2d2e;
+  --sidebar:#1F1F1F; --navbar:#1F1F1F; --border:#2b2b2b; --border-subtle:#2d2d2d;
+  --text:#f0f6fc; --muted:#8b949e; --table-head:#181818; --row-hover:rgb(239 132 60/.08);
+  --shadow:0 1px 3px rgba(0,0,0,.3); --chip-bg:rgba(239,132,60,.14);
+  --sev-crit-bg:#3a1414; --sev-crit-tx:#ff7b7b; --sev-high-bg:#3a2410; --sev-high-tx:#ffab6b;
+  --sev-med-bg:#3a3313; --sev-med-tx:#ffd166; --sev-low-bg:#12301d; --sev-low-tx:#5fd68a;
+  --sev-info-bg:#122139; --sev-info-tx:#7ea8ff; --ok-bg:#12301d; --neutral-bg:#2a2d2e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%}
+body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:14px;font-weight:460;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.app{display:flex;height:100vh;overflow:hidden}
+/* ---------- Sidebar ---------- */
+.sidebar{width:220px;min-width:220px;background:var(--sidebar);border-right:1px solid var(--border-subtle);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 15px -4px rgba(0,0,0,.1)}
+.sb-head{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 12px;border-bottom:1px solid var(--border-subtle)}
+.sb-head span{font-size:10px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:.12em}
+[data-theme="dark"] .sb-head span{color:#9ca3af}
+.sb-nav{flex:1;padding:12px 8px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.sb-item,.sb-child{display:flex;align-items:center;gap:12px;padding:10px;font-size:12px;font-weight:700;border-radius:8px;border-left:2px solid transparent;color:#374151;cursor:pointer;transition:all .15s}
+[data-theme="dark"] .sb-item,[data-theme="dark"] .sb-child{color:#c4c8d4}
+.sb-item:hover,.sb-child:hover{border-left-color:var(--sidebar-accent);background:rgba(245,158,11,.2);color:var(--sidebar-accent)}
+.sb-item.active,.sb-child.active{border-left-color:var(--sidebar-accent);background:linear-gradient(90deg,rgba(245,158,11,.20),rgba(245,158,11,.05));color:var(--sidebar-accent)}
+.sb-child{padding:6px 10px 6px 32px;font-size:11px;font-weight:600}
+.sb-group-label{padding:10px;font-size:12px;font-weight:800;color:#374151;display:flex;align-items:center;gap:12px}
+[data-theme="dark"] .sb-group-label{color:#c4c8d4}
+.sb-item svg,.sb-child svg,.sb-group-label svg{width:16px;height:16px;flex-shrink:0;opacity:.8}
+.sb-child svg{width:14px;height:14px}
+.sb-foot{padding:12px;border-top:1px solid var(--border-subtle)}
+.sb-foot .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block;box-shadow:0 0 6px rgba(239,132,60,.6);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+.sb-foot a{font-size:10px;font-weight:800;color:#4b5563;display:inline-flex;align-items:center;gap:6px}
+[data-theme="dark"] .sb-foot a{color:#9ca3af}
+/* ---------- Main ---------- */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.navbar{height:48px;min-height:48px;background:var(--navbar);border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.nav-left{display:flex;align-items:center;gap:12px;font-weight:700;font-size:13px}
+.nav-left .crumb{color:var(--muted);font-weight:500}
+.nav-right{display:flex;align-items:center;gap:10px}
+.page{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:16px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.page-title{font-size:18px;font-weight:800;letter-spacing:-.01em}
+.page-sub{font-size:12px;color:var(--muted);margin-top:3px}
+.actions{display:flex;align-items:center;gap:8px}
+.btn{padding:7px 12px;font-size:12px;font-weight:600;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;transition:all .15s;display:inline-flex;align-items:center;gap:7px}
+.btn:hover{border-color:var(--accent);color:var(--accent);transform:translateY(-1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-hover);color:#fff}
+/* KPI cards */
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);padding:14px 16px;position:relative;overflow:hidden}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.kpi.crit::before{background:var(--critical)} .kpi.high::before{background:var(--high)}
+.kpi.med::before{background:var(--medium)} .kpi.low::before{background:var(--low)} .kpi.info::before{background:var(--info)}
+.kpi .lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.kpi .val{font-size:26px;font-weight:800;line-height:1.15;margin-top:6px;letter-spacing:-.02em}
+.kpi .sub{font-size:11px;color:var(--muted);margin-top:4px}
+.kpi .val .unit{font-size:12px;font-weight:600;color:var(--muted);margin-left:3px}
+/* Alert banner */
+.banner{display:flex;gap:14px;align-items:flex-start;background:linear-gradient(90deg,var(--sev-crit-bg),transparent);border:1px solid var(--border);border-left:4px solid var(--critical);padding:14px 16px}
+.banner .ico{width:22px;height:22px;flex-shrink:0;color:var(--critical)}
+.banner h4{margin:0 0 3px;font-size:13px;font-weight:800}
+.banner p{margin:0;font-size:12px;color:var(--muted);line-height:1.5}
+.banner code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--raised);padding:1px 5px;font-size:11px}
+/* Tabs + card */
+.card{background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow)}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tab{padding:7px 12px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid transparent;color:var(--muted);cursor:pointer;transition:all .15s;background:transparent}
+.tab:hover{background:var(--raised);color:var(--text)}
+.tab.active{background:var(--chip-bg);color:var(--accent);border-color:rgba(239,132,60,.35)}
+.tab .c{display:inline-block;margin-left:6px;background:var(--raised);border-radius:999px;padding:1px 7px;font-size:10px;font-weight:700}
+.tab.active .c{background:var(--accent);color:#fff}
+.filters{display:flex;gap:8px;align-items:center}
+.ginput{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12px;color:var(--text);outline:none;min-width:190px}
+.ginput:focus{border-color:var(--accent)}
+.switch{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;user-select:none}
+.switch input{accent-color:var(--accent)}
+/* Table */
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{background:var(--table-head);color:var(--text);text-align:left;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:10px 12px;position:sticky;top:0;border-bottom:1px solid var(--border);white-space:nowrap}
+tbody td{padding:11px 12px;border-bottom:1px solid var(--border-subtle);vertical-align:top}
+tbody tr:hover{background:var(--row-hover)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.muted{color:var(--muted)}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;font-size:10px;font-weight:700;border-radius:4px;white-space:nowrap}
+.b-crit{background:var(--sev-crit-bg);color:var(--sev-crit-tx)}
+.b-high{background:var(--sev-high-bg);color:var(--sev-high-tx)}
+.b-med{background:var(--sev-med-bg);color:var(--sev-med-tx)}
+.b-low{background:var(--sev-low-bg);color:var(--sev-low-tx)}
+.b-info{background:var(--sev-info-bg);color:var(--sev-info-tx)}
+.b-neu{background:var(--neutral-bg);color:var(--muted)}
+.b-ok{background:var(--ok-bg);color:var(--sev-low-tx)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;font-size:11px;font-weight:700;border-radius:999px;border:1px solid var(--border);background:var(--raised)}
+.dev{display:flex;align-items:center;gap:8px}
+.dev .ic{width:24px;height:24px;border-radius:6px;background:var(--raised);display:grid;place-items:center;color:var(--muted);flex-shrink:0}
+.dev .ic svg{width:13px;height:13px}
+.raw{background:var(--sunken);border:1px solid var(--border-subtle);border-radius:6px;padding:7px 9px;max-width:190px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.raw:hover{white-space:normal;word-break:break-all;overflow:visible}
+.raw.open{white-space:pre-wrap;word-break:break-all}
+.rule-desc{font-weight:600;display:block;margin-bottom:4px}
+.why{font-size:12px;color:var(--muted);max-width:250px;line-height:1.45}
+.conf{display:inline-flex;align-items:center;gap:6px}
+.conf .bar{width:44px;height:5px;border-radius:3px;background:var(--raised);overflow:hidden}
+.conf .bar i{display:block;height:100%;background:var(--accent)}
+.rowact{display:flex;gap:6px}
+.ibtn{width:26px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--surface);display:grid;place-items:center;cursor:pointer;color:var(--muted)}
+.ibtn:hover{border-color:var(--accent);color:var(--accent)}
+.ibtn svg{width:13px;height:13px}
+.foot{padding:12px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--muted)}
+.hidden{display:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);align-items:center}
+.legend b{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ================= SIDEBAR (matches Sidebar.jsx) ================= -->
+  <aside class="sidebar">
+    <div class="sb-head">
+      <span>Navigate</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </div>
+    <nav class="sb-nav">
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Raw Event Viewer</div>
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</div>
+      <div class="sb-group-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Security Operations</div>
+      <div class="sb-child" style="padding-left:32px">Overview</div>
+      <div class="sb-child" style="padding-left:32px">ML Incidents</div>
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>WAF</div>
+      <div class="sb-group-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Rules</div>
+      <div class="sb-child" style="padding-left:32px">Create Rule</div>
+      <div class="sb-child" style="padding-left:32px">Groups</div>
+      <div class="sb-child" style="padding-left:32px">Rule View</div>
+      <div class="sb-child active" style="padding-left:32px">Rules Health</div>
+      <div class="sb-child" style="padding-left:32px">Rule Test</div>
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Decoder</div>
+      <div class="sb-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>SSH Terminal</div>
+    </nav>
+    <div class="sb-foot"><a href="#"><span class="dot"></span> UniShield SOC v2.0</a></div>
+  </aside>
+
+  <!-- ================= MAIN ================= -->
+  <div class="main">
+    <header class="navbar">
+      <div class="nav-left">Rules Health <span class="crumb">/ AI Detection Gap Analysis</span></div>
+      <div class="nav-right">
+        <span class="pill"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--low)" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg> Last run 12h ago</span>
+        <button class="btn" onclick="toggleTheme()" id="themeBtn">Dark</button>
+        <button class="btn primary">Run now</button>
+      </div>
+    </header>
+
+    <main class="page">
+      <div class="page-head">
+        <div>
+          <div class="page-title">AI Detection Gap Analysis</div>
+          <div class="page-sub">Automated 12-hourly scan of <b>wazuh-archives</b> vs <b>wazuh-alerts</b> · decoder gaps, rule gaps &amp; rule-description drift · model <span class="mono">deepseek-v4.1-flash</span></div>
+        </div>
+        <div class="actions">
+          <button class="btn">Export CSV</button>
+          <button class="btn">Create rules from selected</button>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <section class="kpis">
+        <div class="kpi info"><div class="lbl">Sources monitored</div><div class="val">34</div><div class="sub">7 days · 11.6M archive events</div></div>
+        <div class="kpi med"><div class="lbl">Undecoded clusters</div><div class="val">48<span class="unit">/ 830k ev</span></div><div class="sub">no parser matched</div></div>
+        <div class="kpi high"><div class="lbl">Ruleless clusters</div><div class="val">173<span class="unit">/ 11M ev</span></div><div class="sub">parsed, no rule fired</div></div>
+        <div class="kpi crit"><div class="lbl">Security-relevant gaps</div><div class="val">15</div><div class="sub">review + author rule</div></div>
+        <div class="kpi low"><div class="lbl">Detection coverage</div><div class="val">61<span class="unit">%</span></div><div class="sub">critical feeds alerting</div></div>
+      </section>
+
+      <!-- Critical banner -->
+      <div class="banner">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <div>
+          <h4>Critical blind spot: layer-3 firewall is dark</h4>
+          <p><b>pfSense firewall</b> produced <b>1,006,703 blocked connections</b> and <b>4.5M filtered events</b> in the archive with <b>zero rules firing</b> (rules <code>106001/106002</code> are disabled). Threat traffic is fully logged but invisible to detection. <span class="mono">C006</span></p>
+        </div>
+      </div>
+
+      <!-- Table card -->
+      <section class="card">
+        <div class="toolbar">
+          <div class="tabs" id="tabs">
+            <button class="tab active" data-f="relevant">Security-relevant <span class="c">15</span></button>
+            <button class="tab" data-f="undecoded">Undecoded <span class="c">48</span></button>
+            <button class="tab" data-f="ruleless">Ruleless <span class="c">173</span></button>
+            <button class="tab" data-f="drift">Description drift <span class="c">4</span></button>
+            <button class="tab" data-f="all">All gaps <span class="c">221</span></button>
+          </div>
+          <div class="filters">
+            <input class="ginput" id="q" placeholder="Filter by device, event, rule…" />
+            <label class="switch"><input type="checkbox" id="sevOnly" checked /> Hide noise (op-telemetry)</label>
+          </div>
+        </div>
+
+        <div class="tbl-wrap">
+          <table id="tbl">
+            <thead>
+              <tr>
+                <th style="width:74px">Severity</th>
+                <th style="width:150px">Event Type</th>
+                <th style="width:150px">Device</th>
+                <th style="width:150px">Source / Decoder</th>
+                <th style="width:92px">Events</th>
+                <th>Suggested Rule Description</th>
+                <th style="width:200px">Raw Log (sample)</th>
+                <th style="width:250px">Why it should be created</th>
+                <th style="width:74px">Conf.</th>
+                <th style="width:96px">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="foot">
+          <div class="legend">
+            <span><b>Detection source:</b> wazuh-archives-4.x-* (7d)</span>
+            <span>·</span>
+            <span><b>Model:</b> deepseek-v4.1-flash</span>
+            <span>·</span>
+            <span><b>Tokens this run:</b> 62,906</span>
+            <span>·</span>
+            <span><b>Cost this run:</b> ~$0.043</span>
+          </div>
+          <div class="legend">
+            <span class="badge b-crit">Critical</span>
+            <span class="badge b-high">High</span>
+            <span class="badge b-med">Medium</span>
+            <span class="badge b-low">Low</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+/* Real output from the dry run (221 clusters, 15 flagged security-relevant). */
+const DATA = [
+ {id:"C006", sev:"high", type:"firewall.block", device:"pfSense (root)", src:"json · pfsense:filterlog", ev:"1,006,703", relevant:true, state:"ruleless",
+  rule:"pfSense: inbound connection BLOCKED from $(srcip) to $(dstip):$(dstport) ($(protocol))",
+  raw:'{"event_type":"firewall","sourcetype":"pfsense:filterlog","action":"block","direction":"in","src_ip":"185.220.101.4","dst_ip":"10.0.0.5","dst_port":"22","protocol":"tcp"}',
+  why:"Firewall is a declared security-critical feed; ~1M denies/day currently produce no alert. Re-enable rules 106001/106002.", mitre:"T1110", conf:0.7},
+ {id:"C001", sev:"medium", type:"windows.wfp_block", device:"COREGENIX", src:"windows_eventchannel", ev:"4,912", relevant:true, state:"ruleless",
+  rule:"Windows Security 5158 - Windows Filtering Platform blocked a connection",
+  raw:'{"win":{"system":{"providerName":"Microsoft-Windows-Security-Auditing","eventID":"5158","channel":"Security"}}}',
+  why:"WFP block on Windows Security-Auditing is core host-firewall telemetry; not surfaced as a Wazuh rule.", mitre:"T1562.004", conf:0.7},
+ {id:"C002", sev:"high", type:"windows.process_access", device:"COREGENIX", src:"windows_eventchannel", ev:"2,221", relevant:true, state:"ruleless",
+  rule:"Sysmon EID 10 - Process accessed (possible credential access / process injection)",
+  raw:'{"win":{"system":{"providerName":"Microsoft-Windows-Sysmon","eventID":"10"}},"win":{"eventdata":{"TargetImage":"lsass.exe","GrantedAccess":"0x1010"}}}',
+  why:"Sysmon ProcessAccess targeting lsass.exe is a high-value EDR signal (credential dumping / injection) with no rule.", mitre:"T1003.001", conf:0.72},
+ {id:"C201", sev:"high", type:"sshd.auth_failure", device:"n8n", src:"sshd · pam", ev:"327", relevant:true, state:"ruleless",
+  rule:"sshd - PAM authentication failure for user (authentication_failed)",
+  raw:'sshd-session[2141]: PAM 2 more authentication failures; logname= uid=0 euid=0 rhost=203.0.113.9 user=root',
+  why:"Explicit auth-failure recorded by sshd/PAM but no threshold rule maps it; brute-force goes unseen.", mitre:"T1110.001", conf:0.75},
+ {id:"C213", sev:"medium", type:"active_response.rdp_block", device:"COREGENIX", src:"active-response", ev:"4", relevant:true, state:"undecoded",
+  rule:"Active response - RDP access blocked for source IP (netsh-rdp-block)",
+  raw:'netsh-rdp-block.exe: BLOCKED 192.168.1.187 (rule WAZUH_RDP_BLOCK_192.168.1.187)',
+  why:"Enforcement action fired; must be recorded as an incident event for audit/hunt context.", mitre:"T1133", conf:0.7},
+ {id:"C214", sev:"low", type:"active_response.rdp_unblock", device:"COREGENIX", src:"active-response", ev:"4", relevant:true, state:"undecoded",
+  rule:"Active response - RDP block removed (netsh-rdp-block UNBLOCKED)",
+  raw:'netsh-rdp-block.exe: UNBLOCKED 192.168.1.187 (rule WAZUH_RDP_BLOCK_192.168.1.187)',
+  why:"Block removal is bookkeeping that shows attacker re-entry windows; low severity.", mitre:"T1562.004", conf:0.6},
+ {id:"C074", sev:"low", type:"host_firewall.block", device:"n8n", src:"kernel · UFW", ev:"8,155", relevant:true, state:"ruleless",
+  rule:"UFW blocked inbound packet on ens18 (kernel [UFW BLOCK])",
+  raw:'kernel: [UFW BLOCK] IN=ens18 OUT= MAC=... SRC=45.148.10.71 DST=192.168.1.186 DPT=22',
+  why:"Host-firewall deny from the network feed; single low severity, aggregate for scans.", mitre:"T1046", conf:0.6},
+ {id:"C164", sev:"low", type:"sshd.banner", device:"n8n", src:"sshd", ev:"255", relevant:true, state:"ruleless",
+  rule:"sshd - banner exchange failure / invalid format (possible scanner)",
+  raw:'sshd-session[991]: banner exchange: Connection from 45.148.10.71 port 55402: invalid format',
+  why:"Invalid SSH banner preauth indicates a non-SSH client / scanner. Low on its own.", mitre:"T1046", conf:0.6},
+ {id:"C177", sev:"medium", type:"endpoint.ads", device:"Gopal__p", src:"rootcheck", ev:"220", relevant:true, state:"ruleless",
+  rule:"rootcheck - NTFS alternate data stream detected on system binary",
+  raw:"NTFS Alternate data stream found: 'C:\\WINDOWS\\Sysmon64.exe:Zone.Identifier'",
+  why:"ADS detection on a system binary is a file-system anomaly indicator; no rule today.", mitre:"T1564.004", conf:0.55},
+ {id:"C208", sev:"low", type:"active_response.firewall_drop", device:"n8n", src:"ar_log_json", ev:"10", relevant:true, state:"ruleless",
+  rule:"Wazuh active response - firewall-drop execution started",
+  raw:'2026/10/08 20:12:44 active-response/bin/firewall-drop: {"version":1,"command":"add","parameters":{"alert":{"rule":{...}}}}',
+  why:"Documents that automated enforcement (IP block) ran; needed for response audit trail.", mitre:"T1562.004", conf:0.6},
+ {id:"C221", sev:"medium", type:"waf.block", device:"root", src:"u360_waf", ev:"5,996", relevant:true, state:"ruleless",
+  rule:"UniShield WAF - request blocked by WAF rule on site unishield-test",
+  raw:'100.91.162.21 unishield-waf UNISHIELD_WAF {"action":"blocked","rule_id":"942100","uri":"/wp-admin"}',
+  why:"WAF is a declared critical feed; ensure blocked-request events raise incidents, not just dashboards.", mitre:"T1190", conf:0.6},
+ /* ---- noise (security_relevant = no) ---- */
+ {id:"C040", sev:"info", type:"sysmon.registry", device:"CGVDI003", src:"windows_eventchannel", ev:"1,583", relevant:false, state:"ruleless",
+  rule:"(noise) Sysmon registry value events - operational baseline",
+  raw:'{"win":{"system":{"providerName":"Microsoft-Windows-Sysmon","eventID":"13"}}}',
+  why:"Operational telemetry; high volume intended to stay level-0.", mitre:"", conf:0.4},
+ {id:"C101", sev:"info", type:"systemd.service", device:"n8n", src:"systemd", ev:"53,782", relevant:false, state:"ruleless",
+  rule:"(noise) systemd unit start/stop - operational",
+  raw:'systemd[1]: Started fwupd-refresh.service - Refresh fwupd metadata.',
+  why:"Operational noise; do not create a rule. Consider agent-side suppression.", mitre:"", conf:0.35},
+ {id:"C150", sev:"info", type:"pkg.dpkg", device:"n8n", src:"dpkg-decoder", ev:"424", relevant:false, state:"ruleless",
+  rule:"(noise) dpkg unpack/configure transitions",
+  raw:'2026-10-07 06:00:33 status unpacked openssl:amd64 3.0.13-0ubuntu3',
+  why:"Package-management telemetry; not a detection gap.", mitre:"", conf:0.3},
+ /* ---- description drift (existing rules) ---- */
+ {id:"R100011", sev:"medium", type:"rule.drift", device:"sshd (local)", src:"existing rule", ev:"—", relevant:true, state:"drift",
+  rule:"sshd: authentication failed from IP 1.1.1.1.   ⟵ copy-paste placeholder",
+  raw:'<rule id="100011" level="5"><srcip>1.1.1.1</srcip><description>sshd: authentication failed from IP 1.1.1.1.</description></rule>',
+  why:"Rule matches only 1.1.1.1 and has a template description; real auth failures never match it. Fix srcip + description.", mitre:"T1110", conf:0.85},
+ {id:"R106001", sev:"high", type:"rule.drift", device:"pfSense", src:"existing rule", ev:"—", relevant:true, state:"drift",
+  rule:"pfSense firewall block event (rule disabled/commented out)",
+  raw:'<!-- rule 106001 disabled: overlaps with Python rule PFS-R11 -->',
+  why:"Block rule is commented out → 1M/day fall through to the archive. Re-enable + tag u360_src_pfsense.", mitre:"", conf:0.8},
+];
+
+const SEV = {critical:["b-crit","Critical"], high:["b-high","High"], medium:["b-med","Medium"], low:["b-low","Low"], info:["b-neu","Info"]};
+let filter = "relevant";
+const $ = s => document.querySelector(s);
+
+function rowHTML(d){
+  const [cls,label] = SEV[d.sev] || SEV.info;
+  const devIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/></svg>';
+  const conf = Math.round((d.conf||0)*100);
+  return `<tr>
+    <td><span class="badge ${cls}">${label}</span></td>
+    <td><span class="mono" style="font-weight:600">${d.type}</span>${d.mitre?`<div class="muted" style="font-size:10px;margin-top:3px">${d.mitre}</div>`:""}</td>
+    <td><div class="dev"><span class="ic">${devIcon}</span><span>${d.device}</span></div></td>
+    <td><span class="muted mono" style="font-size:11px">${d.src}</span><div class="muted" style="font-size:10px">${d.state}</div></td>
+    <td class="mono" style="font-weight:600">${d.ev}</td>
+    <td><span class="rule-desc">${d.rule}</span>${d.state==="drift"?'<span class="badge b-high">needs fix</span>':'<span class="badge b-ok">new rule</span>'}</td>
+    <td><div class="raw mono" onclick="this.classList.toggle('open')" title="Click to expand">${d.raw.replace(/</g,"&lt;")}</div></td>
+    <td><div class="why">${d.why}</div></td>
+    <td><span class="conf"><span class="bar"><i style="width:${conf}%"></i></span><span class="muted">${conf}%</span></span></td>
+    <td><div class="rowact">
+      <button class="ibtn" title="Approve &amp; create rule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg></button>
+      <button class="ibtn" title="Test with wazuh-logtest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg></button>
+      <button class="ibtn" title="Dismiss"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div></td>
+  </tr>`;
+}
+
+function render(){
+  const q = $("#q").value.toLowerCase().trim();
+  const hideNoise = $("#sevOnly").checked;
+  let rows = DATA.filter(d=>{
+    if(filter==="relevant" && !(d.relevant && d.state!=="drift")) return false;
+    if(filter==="undecoded" && d.state!=="undecoded") return false;
+    if(filter==="ruleless" && d.state!=="ruleless") return false;
+    if(filter==="drift" && d.state!=="drift") return false;
+    if(hideNoise && filter!=="all" && d.state!=="drift" && !d.relevant) return false;
+    if(q && !(d.type+d.device+d.rule+d.src+d.mitre).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  $("#tbody").innerHTML = rows.map(rowHTML).join("") || `<tr><td colspan="10" class="muted" style="padding:24px;text-align:center">No clusters match this filter.</td></tr>`;
+}
+
+document.querySelectorAll("#tabs .tab").forEach(t=>t.addEventListener("click",()=>{
+  document.querySelectorAll("#tabs .tab").forEach(x=>x.classList.remove("active"));
+  t.classList.add("active"); filter=t.dataset.f; render();
+}));
+$("#q").addEventListener("input",render);
+$("#sevOnly").addEventListener("change",render);
+
+function toggleTheme(){
+  const h=document.documentElement, d=h.getAttribute("data-theme")==="dark";
+  h.setAttribute("data-theme", d?"light":"dark");
+  $("#themeBtn").textContent = d?"Dark":"Light";
+}
+render();
+</script>
+</body>
+</html>

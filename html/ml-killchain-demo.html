@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>U360 Kill Chain — Demo</title>
+<style>
+:root{--bg:#0d1117;--surface:#1F1F1F;--surface2:#181818;--border:#2b2b2b;--text:#f0f6fc;--muted:#9aa0b0;--accent:#EF843C;
+--crit:#ef4444;--high:#f97316;--med:#fba609;--low:#28af59;--obs:#28af59;--inf:#a78bfa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1500px;margin:0 auto;padding:16px}
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px rgba(239,132,60,.7)}
+.tag{font-size:10px;padding:2px 8px;border:1px solid var(--border);border-radius:999px;color:var(--muted)}
+select,button{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:5px 9px;font-size:12px}
+button{cursor:pointer}button.on{border-color:var(--accent);color:var(--accent)}
+.spacer{flex:1}.hint{font-size:11px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.head{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.sev{font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;text-transform:uppercase}
+.title{font-weight:700}.sub{font-size:11px;color:var(--muted)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted)}
+.lg{display:flex;align-items:center;gap:6px}.sw{width:10px;height:10px;border-radius:3px}
+.stages{display:flex;overflow-x:auto;padding:16px 14px 18px;align-items:stretch;min-height:240px}
+.stage{position:relative;min-width:210px;flex:0 0 auto;padding:0 11px}
+.stage:not(:last-child)::after{content:"";position:absolute;right:-2px;top:34px;width:24px;height:2px;background:linear-gradient(90deg,var(--accent),rgba(239,132,60,.2))}
+.stage:not(:last-child)::before{content:"";position:absolute;right:-6px;top:30px;border:5px solid transparent;border-left-color:rgba(239,132,60,.55)}
+.stname{font-size:10px;text-transform:uppercase;letter-spacing:.06em;font-weight:800;color:var(--accent);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.stname .n{color:var(--muted);font-weight:600}
+.node{background:var(--surface2);border:1px solid var(--border);border-left-width:3px;border-radius:8px;padding:8px 9px;margin-bottom:8px}
+.node .tm{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.node .tech{font-weight:700;font-size:12px;margin:2px 0}
+.node .meta{font-size:10px;color:var(--muted)}
+.node .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
+.chip{font-size:9px;padding:1px 6px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
+.keychip{font-size:9px;font-weight:800;padding:1px 6px;border-radius:999px;background:rgba(239,68,68,.15);color:#fca5a5}
+.startchip{font-size:9px;font-weight:800;padding:1px 6px;border-radius:999px;background:rgba(40,175,89,.15);color:#86efac}
+.empty{padding:40px 14px;text-align:center;color:var(--muted)}.empty b{color:var(--text);display:block;margin-bottom:4px}
+.foot{padding:10px 14px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
+</style></head>
+<body><div class="wrap">
+<div class="bar">
+  <div class="brand"><span class="dot"></span>U360 Kill Chain <span class="tag">DEMO — preview only</span></div>
+  <div class="spacer"></div>
+  <button id="bAtt" class="on">ATT&amp;CK order</button>
+  <button id="bTime">Timeline order</button>
+  <span class="hint">Incident:</span><select id="sel"></select>
+</div>
+<div class="card">
+  <div class="head" id="head"></div>
+  <div class="legend">
+    <span class="lg"><span class="sw" style="background:var(--crit)"></span>Critical</span>
+    <span class="lg"><span class="sw" style="background:var(--high)"></span>High</span>
+    <span class="lg"><span class="sw" style="background:var(--med)"></span>Medium</span>
+    <span class="lg"><span class="sw" style="background:var(--low)"></span>Low</span>
+    <span class="lg"><span class="startchip">START</span>first event</span>
+    <span class="lg"><span class="keychip">KEY</span>highest severity</span>
+    <span class="lg" style="margin-left:auto" id="orderNote"></span>
+  </div>
+  <div id="graph"></div>
+  <div class="foot">Demo built from <b>real U360 incidents</b> (last 5 days). Stages are engine-attributed ATT&amp;CK tactics; the raw Timeline stays authoritative. Note: per-event tactics can be broad/out-of-order — the two orderings expose that. Not wired into the app yet.</div>
+</div>
+</div>
+<script>
+const DATA = [{"id": "1ecb6b53", "type": "UEBA_ANOMALY", "host": "COREGENIX", "sev": "HIGH", "risk": 65, "desc": "UEBA on COREGENIX: first-time rule for host + first-time rule for IP (src 192.168.1.117, 5 ev, risk 91%)", "events": [{"t": "18:25:48", "rule": "92205", "level": 9, "tac": ["Command and Control"], "tech": ["Ingress Tool Transfer"], "desc": "Powershell process created an executable file in Windows root folder", "trigger": true}, {"t": "18:26:00", "rule": "60011", "level": 5, "tac": [], "tech": [], "desc": "Windows error event.", "trigger": true}, {"t": "18:26:00", "rule": "60011", "level": 5, "tac": [], "tech": [], "desc": "Windows error event.", "trigger": true}, {"t": "18:31:01", "rule": "100911", "level": 8, "tac": ["Defense Evasion", "Privilege Escalation"], "tech": ["Access Token Manipulation", "Abuse Elevation Control Mechanism"], "desc": "svchost.exe requested SeTcbPrivilege under interactive account Administrator - review serv", "trigger": true}, {"t": "18:45:33", "rule": "92154", "level": 4, "tac": ["Execution", "Persistence", "Privilege Escalation"], "tech": ["Scheduled Task"], "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "trigger": true}]}, {"id": "62a02344", "type": "UEBA_ANOMALY", "host": "COREGENIX", "sev": "HIGH", "risk": 65, "desc": "UEBA on COREGENIX: first-time rule for host + first-time rule for IP (src 192.168.1.117, 5 ev, risk 91%)", "events": [{"t": "05:05:59", "rule": "92154", "level": 4, "tac": ["Execution", "Persistence", "Privilege Escalation"], "tech": ["Scheduled Task"], "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "trigger": true}, {"t": "05:18:09", "rule": "60011", "level": 5, "tac": [], "tech": [], "desc": "Windows error event.", "trigger": true}, {"t": "05:18:09", "rule": "60011", "level": 5, "tac": [], "tech": [], "desc": "Windows error event.", "trigger": true}, {"t": "05:25:14", "rule": "91815", "level": 4, "tac": ["Discovery"], "tech": ["Process Discovery"], "desc": "Powershell executing process discovery", "trigger": true}, {"t": "05:33:57", "rule": "100911", "level": 8, "tac": ["Defense Evasion", "Privilege Escalation"], "tech": ["Access Token Manipulation", "Abuse Elevation Control Mechanism"], "desc": "svchost.exe requested SeTcbPrivilege under interactive account Administrator - review serv", "trigger": true}, {"t": "02:45:54", "rule": "92154", "level": 4, "tac": [], "tech": [], "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "trigger": false}]}, {"id": "021f43b2", "type": "UEBA_ANOMALY", "host": "COREGENIX", "sev": "HIGH", "risk": 65, "desc": "UEBA on COREGENIX: first-time rule for host + first-time rule for IP (src 192.168.1.117, 5 ev, risk 97%)", "events": [{"t": "14:45:39", "rule": "92154", "level": 4, "tac": ["Execution", "Persistence", "Privilege Escalation"], "tech": ["Scheduled Task"], "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "trigger": true}, {"t": "14:46:28", "rule": "100911", "level": 8, "tac": ["Defense Evasion", "Privilege Escalation"], "tech": ["Access Token Manipulation", "Abuse Elevation Control Mechanism"], "desc": "svchost.exe requested SeTcbPrivilege under interactive account Administrator - review serv", "trigger": true}, {"t": "14:46:28", "rule": "100911", "level": 8, "tac": ["Defense Evasion", "Privilege Escalation"], "tech": ["Access Token Manipulation", "Abuse Elevation Control Mechanism"], "desc": "svchost.exe requested SeTcbPrivilege under interactive account Administrator - review serv", "trigger": true}, {"t": "14:46:32", "rule": "92154", "level": 4, "tac": ["Execution", "Persistence", "Privilege Escalation"], "tech": ["Scheduled Task"], "desc": "Process loaded taskschd.dll module. May be used to create delayed malware execution", "trigger": true}, {"t": "15:05:45", "rule": "91815", "level": 4, "tac": ["Discovery"], "tech": ["Process Discovery"], "desc": "Powershell executing process discovery", "trigger": true}]}];
+const ORDER=["Reconnaissance","Resource Development","Initial Access","Execution","Persistence","Privilege Escalation","Defense Evasion","Credential Access","Discovery","Lateral Movement","Collection","Command and Control","Exfiltration","Impact"];
+const sevColor=l=> l>=12?'var(--crit)': l>=7?'var(--high)': l>=4?'var(--med)':'var(--low)';
+const sevName=l=> l>=12?'critical': l>=7?'high': l>=4?'medium':'low';
+let MODE='attack', CUR=0;
+function primaryTac(tacs){ const s=(tacs||[]).filter(t=>ORDER.includes(t)).sort((a,b)=>ORDER.indexOf(a)-ORDER.indexOf(b)); return s[0]||null; }
+function render(){
+  const inc=DATA[CUR];
+  document.getElementById('head').innerHTML=`<span class="sev" style="background:rgba(239,68,68,.15);color:${sevColor(inc.events[0].level)}">${inc.sev||''}</span>
+    <div><div class="title">${inc.type} on ${inc.host}</div>
+    <div class="sub">${inc.id} · risk ${inc.risk||'-'} · ${inc.events.length} events · ${(inc.desc||'').slice(0,80)}</div></div>`;
+  document.getElementById('orderNote').textContent = MODE==='attack' ? 'Left → right = ATT&CK tactic progression' : 'Left → right = order of first event';
+  const groups={}; inc.events.forEach(e=>{ const p=primaryTac(e.tac)||'Unmapped'; (groups[p]=groups[p]||[]).push(e); });
+  let stages = MODE==='attack'
+    ? ORDER.filter(t=>groups[t]).concat(groups['Unmapped']?['Unmapped']:[])
+    : Object.keys(groups).sort((a,b)=>{
+        if(a==='Unmapped')return 1; if(b==='Unmapped')return -1;
+        const fa=groups[a][0].t, fb=groups[b][0].t; return fa<fb?-1:fa>fb?1:0; });
+  const g=document.getElementById('graph');
+  if(stages.filter(s=>s!=='Unmapped').length<2){
+    g.innerHTML=`<div class="empty"><b>Not enough multi-stage signal to draw a kill chain</b>Fewer than 2 mapped tactics — use the Timeline view instead.</div>`; return;
+  }
+  const maxLvl=Math.max(...inc.events.map(e=>e.level||0));
+  const firstT=inc.events.map(e=>e.t).sort()[0];
+  g.innerHTML='<div class="stages">'+stages.map(t=>{
+    const evs=(groups[t]||[]).slice().sort((a,b)=>a.t<b.t?-1:1);
+    return `<div class="stage"><div class="stname">${t}<span class="n">${evs.length}</span></div>`+
+      evs.map(e=>{
+        const col=sevColor(e.level);
+        const other=(e.tac||[]).filter(x=>x!==t);
+        const badges=(e.t===firstT?`<span class="startchip">START</span>`:'')+((e.level||0)===maxLvl?`<span class="keychip">KEY</span>`:'');
+        return `<div class="node" style="border-left-color:${col}" title="${e.desc}">
+          <div class="tm">${e.t} ${badges}</div>
+          <div class="tech">${(e.tech&&e.tech[0])||'(no technique)'}</div>
+          <div class="meta">rule ${e.rule} · level ${e.level} · ${sevName(e.level)}</div>
+          ${other.length?`<div class="chips">${other.map(o=>`<span class="chip">+${o}</span>`).join('')}</div>`:''}
+        </div>`;
+      }).join('')+'</div>';
+  }).join('')+'</div>';
+}
+const sel=document.getElementById('sel');
+DATA.forEach((inc,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=`${inc.type} · ${inc.host} · ${inc.id}`; sel.appendChild(o); });
+sel.addEventListener('change',()=>{CUR=+sel.value; render();});
+document.getElementById('bAtt').onclick=()=>{MODE='attack';document.getElementById('bAtt').classList.add('on');document.getElementById('bTime').classList.remove('on');render();};
+document.getElementById('bTime').onclick=()=>{MODE='time';document.getElementById('bTime').classList.add('on');document.getElementById('bAtt').classList.remove('on');render();};
+render();
+</script></body></html>

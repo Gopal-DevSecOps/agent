@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UniShield 360 | Incident Management (Sample v3)</title>
+<style>
+:root{
+  --bg:#f5f6fa;--panel:#fff;--panel2:#f0f2f4;--panel3:#e9ecef;--border:#e3e6ea;--text:#324059;
+  --muted:#5f6368;--accent:#EF843C;--accent-h:#d9731f;--shadow:0 1px 3px rgba(0,0,0,.08);
+  --crit:#dc2626;--high:#ea580c;--med:#ca8a04;--low:#16a34a;--info:#2563eb;--purple:#7c3aed;
+}
+html.dark{
+  --bg:#181818;--panel:#1F1F1F;--panel2:#141414;--panel3:#242424;--border:#2a3042;--text:#e4e6eb;
+  --muted:#9aa0b0;--shadow:0 1px 3px rgba(0,0,0,.5);
+  --crit:#f87171;--high:#fb923c;--med:#facc15;--low:#4ade80;--info:#60a5fa;--purple:#c4b5fd;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:13px}
+a{color:var(--accent);text-decoration:none}
+button,input,select,textarea{font:inherit;color:var(--text)}
+.app{min-height:100vh;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:14px;padding:11px 18px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:30}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:.4px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.title{font-size:15px}.subtitle{font-size:11px;color:var(--muted);font-weight:500}
+.spacer{flex:1}
+select,input[type=text],input[type=search]{background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:7px 10px;outline:none}
+select:focus,input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(239,132,60,.18)}
+button{background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:7px 12px;cursor:pointer;font-weight:600}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:var(--accent-h);color:#fff}
+button.ghost{background:transparent}
+button.tp{background:rgba(22,163,74,.15);border-color:rgba(22,163,74,.45);color:var(--low)}
+button.fp{background:rgba(220,38,38,.14);border-color:rgba(220,38,38,.45);color:var(--crit)}
+button.sm{padding:4px 9px;font-size:11px}
+button.act{padding:3px 7px;font-size:10px;font-weight:800;border-radius:5px;line-height:1.1}
+button.act.on{box-shadow:0 0 0 2px rgba(239,132,60,.35)}
+.iconbtn{padding:7px 9px}
+.wrap{padding:14px 18px 30px;display:flex;flex-direction:column;gap:12px}
+/* query */
+.qbar{background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.qrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.qwrap{flex:1;min-width:260px;position:relative}
+.qinput{width:100%;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:9px 12px 9px 34px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.qicon{position:absolute;left:10px;top:9px;color:var(--muted)}
+.qsugg{position:absolute;top:42px;left:0;right:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:40;display:none;max-height:220px;overflow:auto}
+.qsugg.on{display:block}
+.qsugg div{padding:7px 12px;font-size:12px;cursor:pointer;font-family:ui-monospace,monospace}
+.qsugg div:hover{background:var(--panel2)}
+.qsugg .hint{color:var(--muted);font-family:inherit;font-size:10px;padding:6px 12px 2px;text-transform:uppercase;letter-spacing:.06em}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--panel2);border:1px solid var(--border);display:inline-flex;align-items:center;gap:5px}
+.chip b{color:var(--accent)}
+.chip.neg{border-color:rgba(220,38,38,.45);background:rgba(220,38,38,.08)}
+.chip.neg b{color:var(--crit)}
+.chip .x{cursor:pointer;color:var(--muted);font-weight:800}
+.chip .x:hover{color:var(--crit)}
+/* filter builder */
+.fbuilder{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-top:8px;border-top:1px dashed var(--border);font-size:11px;color:var(--muted)}
+.fbuilder select,.fbuilder input{padding:5px 8px;font-size:11px}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow)}
+.kpi{padding:11px 13px;position:relative;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+.kpi .lab{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.kpi .val{font-size:23px;font-weight:800;line-height:1.15}.kpi .sub{font-size:10px;color:var(--muted)}
+.kpi .bar{position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.kpi.crit .bar{background:var(--crit)}.kpi.high .bar{background:var(--high)}.kpi.med .bar{background:var(--med)}.kpi.low .bar{background:var(--low)}
+.kpi canvas{position:absolute;right:8px;bottom:6px;opacity:.65}
+/* viz */
+.viz{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.v{padding:12px 14px}
+.v h4{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);display:flex;align-items:center;gap:6px}
+.v h4 .m{margin-left:auto;font-size:10px;color:var(--muted);font-weight:600;text-transform:none;letter-spacing:0}
+.col-3{grid-column:span 3}.col-4{grid-column:span 4}.col-6{grid-column:span 6}.col-8{grid-column:span 8}.col-12{grid-column:span 12}
+.trend{display:flex;align-items:flex-end;gap:5px;height:110px}
+.trend .c{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.trend .s{border-radius:2px 2px 0 0;min-height:2px}.trend .xl{font-size:9px;color:var(--muted);text-align:center;margin-top:3px}
+.legend{display:flex;flex-wrap:wrap;gap:9px;margin-top:8px;font-size:10px;color:var(--muted)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+.donutwrap{display:flex;align-items:center;gap:12px}
+.donut{width:104px;height:104px;border-radius:50%;position:relative;flex-shrink:0}
+.donut::after{content:"";position:absolute;inset:24px;background:var(--panel);border-radius:50%}
+.donut .mid{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;z-index:2}
+.donut .mid b{font-size:19px}.donut .mid span{font-size:9px;color:var(--muted)}
+.hbars{display:flex;flex-direction:column;gap:7px}
+.hbar{font-size:11px}.hbar .r{display:flex;justify-content:space-between;margin-bottom:3px;color:var(--muted)}
+.hbar .t{height:7px;background:var(--panel2);border-radius:4px;overflow:hidden}.hbar .f{height:100%;border-radius:4px;background:var(--accent)}
+.heat{display:grid;grid-template-columns:110px repeat(7,1fr);gap:3px;font-size:10px}
+.heat .hl{color:var(--muted);display:flex;align-items:center}.heat .hc{color:var(--muted);text-align:center}
+.heat .cell{height:20px;border-radius:3px;background:var(--panel2)}
+.matrix{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.mtile{border:1px solid var(--border);border-radius:7px;padding:7px 8px;text-align:center}
+.mtile .t{font-size:10px;font-weight:700;color:var(--muted);line-height:1.2}.mtile .n{font-size:16px;font-weight:800}
+.mtile.hot{border-color:rgba(220,38,38,.5)}.mtile.hot .n{color:var(--crit)}
+.mtile.warm{border-color:rgba(234,88,12,.45)}.mtile.warm .n{color:var(--high)}
+.labprog{display:flex;flex-direction:column;gap:8px}
+.labbar{display:flex;height:16px;border-radius:8px;overflow:hidden;border:1px solid var(--border)}
+.labbar .tp{background:var(--low)}.labbar .fp{background:var(--crit)}.labbar .un{background:var(--panel3)}
+.labstats{display:flex;gap:14px;font-size:11px}.labstats b{font-size:15px;display:block}
+.hist{display:flex;align-items:flex-end;gap:8px;height:100px}
+.hist .b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:3px;text-align:center}
+.hist .b .bar{background:var(--accent);border-radius:3px 3px 0 0;min-height:3px}.hist .b .lb{font-size:9px;color:var(--muted)}
+/* main */
+.main{display:grid;grid-template-columns:1.5fr 1fr;gap:12px;align-items:start}
+.listhead{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.bulkbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:rgba(239,132,60,.08);border-bottom:1px solid var(--border);font-size:11px;display:none}
+.bulkbar.on{display:flex}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters select{padding:5px 8px;font-size:11px}
+table{width:100%;border-collapse:collapse}
+th{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:8px 8px;border-bottom:1px solid var(--border);white-space:nowrap;background:var(--panel);position:sticky;top:0;z-index:2}
+td{padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap}
+tr.row{cursor:pointer}tr.row:hover{background:var(--panel2)}
+tr.row.sel{background:linear-gradient(90deg,rgba(239,132,60,.14),transparent)}
+th:last-child,td:last-child{position:sticky;right:0;background:var(--panel);box-shadow:-8px 0 10px -8px rgba(0,0,0,.5)}
+tr.row:hover td:last-child{background:var(--panel2)}
+
+.sev{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px}
+.sev i{width:6px;height:6px;border-radius:50%}
+.sev.critical{background:rgba(220,38,38,.13);color:var(--crit)}.sev.critical i{background:var(--crit)}
+.sev.high{background:rgba(234,88,12,.13);color:var(--high)}.sev.high i{background:var(--high)}
+.sev.medium{background:rgba(202,138,4,.15);color:var(--med)}.sev.medium i{background:var(--med)}
+.sev.low{background:rgba(22,163,74,.13);color:var(--low)}.sev.low i{background:var(--low)}
+.pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
+.st-new{background:rgba(37,99,235,.14);color:var(--info);border-color:transparent}
+.st-investigating{background:rgba(239,132,60,.16);color:var(--accent);border-color:transparent}
+.st-resolved{background:rgba(22,163,74,.14);color:var(--low);border-color:transparent}
+.st-ignored{background:var(--panel2);color:var(--muted)}
+.lbl{font-size:9px;font-weight:800;padding:2px 7px;border-radius:5px;text-transform:uppercase;letter-spacing:.04em}
+.lbl.tp{background:rgba(22,163,74,.15);color:var(--low)}.lbl.fp{background:rgba(220,38,38,.14);color:var(--crit)}.lbl.none{background:var(--panel2);color:var(--muted)}
+.risk{font-weight:800}.risk.hi{color:var(--crit)}.risk.md{color:var(--high)}.risk.lo{color:var(--low)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px}
+.muted{color:var(--muted)}
+input[type=checkbox]{accent-color:var(--accent);width:14px;height:14px}
+/* clickable values */
+.cv{cursor:pointer;border-bottom:1px dotted var(--muted)}
+.cv:hover{color:var(--accent)}
+.cvact{display:inline-flex;gap:2px;margin-left:4px;vertical-align:middle}
+.cvact button{padding:0 4px;font-size:10px;line-height:16px;height:16px;border-radius:4px}
+/* detail */
+.detail{position:sticky;top:74px;overflow:hidden}
+.dhead{padding:12px 14px;border-bottom:1px solid var(--border)}
+.dhead .id{font-size:11px;color:var(--muted)}.dhead h3{margin:3px 0 0;font-size:14px}
+.tabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--border);overflow-x:auto}
+.tab{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);font-size:11px;font-weight:700;padding:9px 8px;cursor:pointer;white-space:nowrap;border-radius:0}
+.tab:hover{color:var(--text)}.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.pane{padding:14px;display:none;max-height:58vh;overflow-y:auto}.pane.active{display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}
+.field{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px dashed var(--border)}
+.field .k{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700}
+.field .v{font-size:12px;word-break:break-word}
+.section{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:15px 0 6px}.section:first-child{margin-top:0}
+.scorebar{display:flex;align-items:center;gap:8px;margin:5px 0}
+.scorebar .lab{width:130px;font-size:11px;color:var(--muted)}
+.scorebar .t{flex:1;height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
+.scorebar .f{height:100%;border-radius:4px;background:var(--accent)}
+.scorebar .num{width:42px;text-align:right;font-weight:700;font-size:11px}
+.tl{position:relative;padding-left:16px;margin:6px 0}.tl::before{content:"";position:absolute;left:5px;top:4px;bottom:4px;width:2px;background:var(--border)}
+.tl .ev{position:relative;margin-bottom:12px}.tl .ev::before{content:"";position:absolute;left:-15px;top:3px;width:9px;height:9px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
+.tl .tm{font-size:10px;color:var(--muted)}.tl .tx{font-size:12px;font-weight:600}.tl .de{font-size:11px;color:var(--muted)}
+pre.log{background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:10px;white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto;margin:6px 0 0}
+.ai{border:1px solid rgba(239,132,60,.35);background:linear-gradient(180deg,rgba(239,132,60,.06),transparent);border-radius:8px;padding:10px}
+.ai .tag{font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--accent);text-transform:uppercase}
+.playbook{margin:6px 0 0;padding-left:18px}.playbook li{margin:3px 0;font-size:12px}
+.labelbig{display:flex;gap:10px;margin:8px 0}
+.labelbig button{flex:1;padding:16px;font-size:13px;display:flex;flex-direction:column;gap:4px;align-items:center}
+.labelbig button span{font-size:10px;font-weight:500;opacity:.8}
+.conf{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);margin:6px 0}
+.xgb{border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--panel2)}
+.triage textarea{width:100%;min-height:70px;background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:8px;resize:vertical;color:var(--text)}
+.btnrow{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.audit{font-size:11px;color:var(--muted);margin-top:8px}
+.toast{position:fixed;right:18px;bottom:18px;background:var(--panel);border:1px solid var(--accent);border-radius:9px;padding:11px 15px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:12px;opacity:0;transform:translateY(8px);transition:.2s;z-index:60}
+.toast.on{opacity:1;transform:none}
+footer{font-size:10px;color:var(--muted);text-align:center;padding:6px}
+@media(max-width:1200px){.kpis{grid-template-columns:repeat(3,1fr)}.col-3,.col-4{grid-column:span 6}.col-6,.col-8{grid-column:span 12}.main{grid-template-columns:1fr}.detail{position:static}.matrix{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.viz{grid-template-columns:1fr}.col-3,.col-4,.col-6,.col-8,.col-12{grid-column:span 1}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="logo"><span class="dot"></span>UniShield 360</span>
+    <div><div class="title">Incident Management <span class="pill" style="margin-left:6px">ML / UEBA</span></div>
+    <div class="subtitle">Sample v3 &middot; include/exclude query &middot; inline TP/FP &middot; time-first</div></div>
+    <div class="spacer"></div>
+    <select id="range"><option>Last 24 hours</option><option selected>Last 7 days</option><option>Last 30 days</option></select>
+    <button id="refresh">&#8635; Refresh</button>
+    <button id="export">Export</button>
+    <button class="iconbtn primary" id="theme">&#9789;</button>
+  </div>
+
+  <div class="wrap">
+    <div class="qbar">
+      <div class="qrow">
+        <div class="qwrap">
+          <span class="qicon">&#9906;</span>
+          <input class="qinput" id="query" placeholder='host:"HQ-AD-01" AND severity:critical AND -user:system AND risk >= 80  (use OR, - or NOT to exclude)'>
+          <div class="qsugg" id="sugg"></div>
+        </div>
+        <button class="primary" id="run">Search</button>
+        <button id="saveq">Save</button>
+        <button id="clearq">Clear</button>
+      </div>
+      <div class="qrow" style="justify-content:space-between">
+        <div class="chips" id="qchips"></div>
+        <div class="chips">
+          <button class="sm ghost" data-preset="severity:critical">Critical</button>
+          <button class="sm ghost" data-preset="label:none status:new">Unreviewed</button>
+          <button class="sm ghost" data-preset="xgb:pending">XGBoost pending</button>
+          <button class="sm ghost" data-preset="ti:malicious">TI malicious</button>
+          <button class="sm ghost" data-preset="host:HQ-DC-01 OR host:HQ-AD-01">DC or AD host</button>
+        </div>
+      </div>
+      <div class="fbuilder">
+        <span style="font-weight:700;color:var(--text)">Add filter</span>
+        <select id="b-field"></select>
+        <select id="b-op">
+          <option value=":">contains</option>
+          <option value="=">equals</option>
+          <option value=">=">greater or equal</option>
+          <option value="<=">less or equal</option>
+          <option value="!">does NOT contain</option>
+        </select>
+        <input type="text" id="b-val" placeholder="value (e.g. HQ-AD-01, critical, 80)">
+        <button class="sm primary" id="b-add">Include</button>
+        <button class="sm fp" id="b-excl">Exclude</button>
+        <span style="margin-left:auto">Applies to <b>u360-ml-lab-himedia-*</b> + <b>feedback.db</b> &middot; <b id="match-n">0</b> matches</span>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="viz">
+      <div class="card v col-4"><h4>Incidents over time <span class="m">stacked by severity</span></h4><div class="trend" id="trend"></div>
+        <div class="legend"><span><i style="background:var(--crit)"></i>Critical</span><span><i style="background:var(--high)"></i>High</span><span><i style="background:var(--med)"></i>Medium</span><span><i style="background:var(--low)"></i>Low</span></div></div>
+      <div class="card v col-3"><h4>Severity mix</h4><div class="donutwrap"><div class="donut" id="donut"><div class="mid"><b id="d-total">0</b><span>incidents</span></div></div>
+        <div class="legend" style="flex-direction:column;gap:6px" id="donutleg"></div></div></div>
+      <div class="card v col-3"><h4>Analyst labeling <span class="m">XGBoost feedback</span></h4><div class="labprog">
+        <div class="labbar" id="labbar"><div class="tp" id="lb-tp"></div><div class="fp" id="lb-fp"></div><div class="un" id="lb-un"></div></div>
+        <div class="labstats"><div><b id="ls-tp" style="color:var(--low)">0</b><span class="muted">True positive</span></div><div><b id="ls-fp" style="color:var(--crit)">0</b><span class="muted">False positive</span></div><div><b id="ls-un">0</b><span class="muted">Unlabeled</span></div></div>
+        <div class="muted" style="font-size:10px">Label quality gates XGBoost retraining (needs to beat majority class).</div></div></div>
+
+      <div class="card v col-4"><h4>Risk score distribution</h4><div class="hist" id="hist"></div></div>
+      <div class="card v col-4"><h4>Incidents heatmap <span class="m">host x day</span></h4><div class="heat" id="heat"></div></div>
+      <div class="card v col-4"><h4>Top affected hosts</h4><div class="hbars" id="hosts"></div></div>
+
+      <div class="card v col-12"><h4>MITRE ATT&amp;CK coverage <span class="m">incidents per tactic</span></h4><div class="matrix" id="matrix"></div></div>
+    </div>
+
+    <div class="main">
+      <div class="card" style="overflow:hidden">
+        <div class="listhead">
+          <strong style="font-size:12px">Incidents</strong><span class="pill" id="count">0</span>
+          <div class="spacer"></div>
+          <div class="filters">
+            <select id="f-sev"><option value="">All severity</option><option>critical</option><option>high</option><option>medium</option><option>low</option></select>
+            <select id="f-status"><option value="">All status</option><option>new</option><option>investigating</option><option>resolved</option><option>ignored</option></select>
+            <select id="f-label"><option value="">All labels</option><option value="none">Unlabeled</option><option value="true_positive">True positive</option><option value="false_positive">False positive</option></select>
+            <select id="f-type"><option value="">All types</option></select>
+            <select id="f-xgb"><option value="">All XGB</option><option>pending</option><option>tp</option><option>fp</option></select>
+          </div>
+        </div>
+        <div class="bulkbar" id="bulk"><span id="bulk-n">0 selected</span><div class="spacer"></div>
+          <button class="sm tp" id="bulk-tp">Mark True Positive</button>
+          <button class="sm fp" id="bulk-fp">Mark False Positive</button>
+          <button class="sm" id="bulk-ignore">Ignore</button>
+          <button class="sm ghost" id="bulk-clear">Clear</button>
+        </div>
+        <div style="overflow:auto;max-height:70vh">
+          <table>
+            <thead><tr>
+              <th>Time</th><th>Severity</th><th>Incident</th><th>Type</th><th>Host</th><th>User</th>
+              <th>Risk</th><th>XGB</th><th>MITRE</th><th>Label</th><th>Status</th><th>Mark (analyst)</th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card detail" id="detail">
+        <div class="dhead">
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <div style="flex:1"><div class="id mono" id="d-id">INC-</div><h3 id="d-title"></h3>
+              <div class="chips" style="margin-top:6px" id="d-chips"></div></div>
+            <span class="sev" id="d-sev"><i></i></span>
+          </div>
+        </div>
+        <div class="tabs">
+          <button class="tab active" data-p="overview">Overview</button>
+          <button class="tab" data-p="detect">Detection</button>
+          <button class="tab" data-p="label">Label / Feedback</button>
+          <button class="tab" data-p="mitre">MITRE</button>
+          <button class="tab" data-p="ioc">IOCs</button>
+          <button class="tab" data-p="timeline">Timeline</button>
+          <button class="tab" data-p="ai">AI</button>
+          <button class="tab" data-p="triage">Triage</button>
+        </div>
+        <div id="panes"></div>
+      </div>
+    </div>
+    <footer>UniShield 360 &middot; static mockup v3 &middot; query maps to OpenSearch u360-ml-lab-himedia-* + feedback.db</footer>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= sample data ================= */
+var INC=[
+ {id:"01767efb",sev:"high",type:"WINCHAN_92652",title:"Successful Remote Logon - possible pass-the-hash",host:"HQ-AD-01",host_ip:"192.168.99.10",user:"1220FMS010",src:"192.168.122.3",dst:"HQ-AD-01",risk:78,behavior:74,lstm:0.62,asset:0.5,tier:"High",model:"windows",eventID:"4624",ts:"2026-10-01T21:04:20+05:30",status:"investigating",analyst:"admin",tactic:"Credential Access",techniques:["T1021","T1046"],techniqueNames:["Remote Services","Network Service Discovery"],matched:"Risk:78% threshold:79% behavior:74% [anom:74 | signals+4]",breakdown:"anom:74 | signals+4",signals:{ip_hour_novelty:0.62,ip_burst:0,host_rule_novelty:0,host_hour_novelty:0.41,host_dst_novelty:0.55,host_burst:0,ip_dst_novelty:0.11,ip_rule_novelty:0.98},ti:{is_malicious:false,country:"IN",isp:"Reliance Jio",abuse_score:0,total_reports:0,misp_hits:0,is_tor:false,hostnames:[]},hash:{hash:"",meaningful_name:"",type_description:"",malicious_votes:0,misp_hits:0},chain:[{type:"WINCHAN",source:"windows",count:3}],events:[{t:"2026-10-01T21:04:20",rule:"92652",agent:"HQ-AD-01",desc:"Successful Remote Logon - NTLM authentication",log:"Logon Type: 3, authenticationPackageName=NTLM, ipAddress=192.168.122.3"},{t:"2026-10-01T21:04:18",rule:"100651",agent:"HQ-AD-01",desc:"Ignore successful remote logons (4624)",log:"eventID=4624 logonType=3"}],label:"",xgb:"pending",xgbConf:0.0,ai:{summary:"Remote NTLM logon to the DC from an unusual workstation, consistent with attempted relay / pass-the-hash.",intent:"Use harvested NTLM material for lateral movement.",playbook:["Isolate path for user 1220FMS010","Force credential reset; rotate krbtgt if relay confirmed","Hunt T1021/T1046 last 24h"],confidence:0.71,sev:"HIGH"}},
+ {id:"d6ce8bb6",sev:"critical",type:"UEBA_ANOMALY",title:"UEBA anomaly on HQ-CT-APP03-11 from 192.168.99.239",host:"HQ-CT-APP03-11",host_ip:"192.168.99.239",user:"PowerBI",src:"192.168.99.239",dst:"182.72.2.83",risk:83,behavior:81,lstm:0.5,asset:0.5,tier:"Medium",model:"windows",eventID:"3",ts:"2026-10-01T20:34:14+05:30",status:"new",analyst:"",tactic:"Discovery",techniques:["T1021","T1046"],techniqueNames:["Remote Services","Network Service Discovery"],matched:"Risk:81% threshold:79% [anom:81 | persist+2]",breakdown:"anom:81 | persist+2",signals:{ip_hour_novelty:0.179,ip_burst:0,host_rule_novelty:1,host_hour_novelty:0.616,host_dst_novelty:0.804,host_burst:0,ip_dst_novelty:0,ip_rule_novelty:0.996},ti:{is_malicious:false,country:"IN",isp:"You Broadband",abuse_score:0,total_reports:0,misp_hits:0,is_tor:false,hostnames:["182.72.2.83.static-hyderabad.youbroadband.in"]},hash:{hash:"",meaningful_name:"",type_description:"",malicious_votes:0,misp_hits:0},chain:[{type:"ROOTKIT",source:"generic",count:2}],events:[{t:"2026-10-01T20:34:14",rule:"61104",agent:"HQ-CT-APP03-11",desc:"Network connection to novel external IP",log:"dst=182.72.2.83 dport=445 image=svchost.exe"}],label:"",xgb:"pending",xgbConf:0.0,ai:{summary:"Host reached an external SMB endpoint it has never contacted; high rule/edge novelty.",intent:"Potential staging or C2 over SMB.",playbook:["Block dst at egress","Capture process tree","Check DLP outbound volume"],confidence:0.66,sev:"CRITICAL"}},
+ {id:"4a91c2de",sev:"critical",type:"CREDENTIAL_DUMPING",title:"LSASS access and credential dumping on HQ-DC-01",host:"HQ-DC-01",host_ip:"192.168.99.10",user:"HMCTADMIN",src:"192.168.99.24",dst:"HQ-DC-01",risk:91,behavior:88,lstm:0.71,asset:0.9,tier:"Critical",model:"windows",eventID:"10",ts:"2026-10-01T18:15:40+05:30",status:"new",analyst:"",tactic:"Credential Access",techniques:["T1003.001","T1078"],techniqueNames:["LSASS Memory","Valid Accounts"],matched:"Risk:91% [anom:88 | chain+5]",breakdown:"anom:88 | chain+5",signals:{ip_hour_novelty:0.7,ip_burst:0.2,host_rule_novelty:0.9,host_hour_novelty:0.8,host_dst_novelty:0.6,host_burst:0.5,ip_dst_novelty:0.3,ip_rule_novelty:0.99},ti:{is_malicious:true,country:"RU",isp:"",abuse_score:68,total_reports:14,misp_hits:2,is_tor:false,hostnames:[]},hash:{hash:"9f2a4c7b1e8d3f6051ac2b4d6e7f8091a2b3c4d5",meaningful_name:"mimikatz.exe",type_description:"Win32 EXE",malicious_votes:41,misp_hits:1},chain:[{type:"CREDENTIAL_DUMPING",source:"windows",count:4},{type:"ROOTKIT",source:"generic",count:1}],events:[{t:"2026-10-01T18:15:40",rule:"200180",agent:"HQ-DC-01",desc:"Accessed LSASS memory (Sysmon EID 10)",log:"TargetImage=lsass.exe SourceImage=C:\\Users\\Public\\m.exe GrantedAccess=0x1fffff"}],label:"",xgb:"pending",xgbConf:0.0,ai:{summary:"Direct LSASS read by unsigned public-folder binary, then reach-out to TI-flagged host.",intent:"Extract credentials for lateral movement/persistence.",playbook:["Isolate HQ-DC-01","Reset all DC-active accounts last 2h","Rotate krbtgt twice","Ship sample+hash to MISP"],confidence:0.93,sev:"CRITICAL"}},
+ {id:"b7f01a23",sev:"high",type:"RECONNAISSANCE",title:"Port scanning / service discovery from HQ-CT-APP03-11",host:"HQ-CT-APP03-11",host_ip:"192.168.99.239",user:"PowerBI",src:"192.168.99.239",dst:"192.168.12.0/24",risk:72,behavior:69,lstm:0.44,asset:0.5,tier:"Medium",model:"linux",eventID:"",ts:"2026-09-30T22:10:00+05:30",status:"resolved",analyst:"soc",tactic:"Discovery",techniques:["T1046"],techniqueNames:["Network Service Discovery"],matched:"Risk:72% [anom:69 | burst+3]",breakdown:"anom:69 | burst+3",signals:{ip_hour_novelty:0.4,ip_burst:0.9,host_rule_novelty:0.3,host_hour_novelty:0.2,host_dst_novelty:0.85,host_burst:0.6,ip_dst_novelty:0.2,ip_rule_novelty:0.5},ti:{is_malicious:false,country:"IN",isp:"Internal",abuse_score:0,total_reports:0,misp_hits:0,is_tor:false,hostnames:[]},hash:{hash:"",meaningful_name:"",type_description:"",malicious_votes:0,misp_hits:0},chain:[{type:"RECONNAISSANCE",source:"netflow",count:38}],events:[{t:"2026-09-30T22:10:00",rule:"61101",agent:"HQ-CT-APP03-11",desc:"SYN scan pattern across 254 hosts",log:"dports=22,80,445,3389 span=/24"}],label:"true_positive",xgb:"tp",xgbConf:0.82,ai:{summary:"Rapid sequential connection attempts across /24 - broad service discovery.",intent:"Enumerate live hosts/services before targeting.",playbook:["Confirm scheduled scanner","If unscheduled isolate host","Baseline scan windows"],confidence:0.55,sev:"HIGH"}},
+ {id:"c2d993af",sev:"medium",type:"SYSTEM_ERROR",title:"Repeated auth failures on HQ-CT-APP03-11",host:"HQ-CT-APP03-11",host_ip:"192.168.99.239",user:"svc_backup",src:"192.168.99.239",dst:"HQ-DC-01",risk:58,behavior:52,lstm:0.33,asset:0.5,tier:"Medium",model:"syslog",eventID:"4625",ts:"2026-09-30T03:02:11+05:30",status:"ignored",analyst:"admin",tactic:"Unknown",techniques:["T1110"],techniqueNames:["Brute Force"],matched:"Risk:58% [err_auth:52]",breakdown:"err_auth:52",signals:{ip_hour_novelty:0.2,ip_burst:0.1,host_rule_novelty:0.1,host_hour_novelty:0.15,host_dst_novelty:0.1,host_burst:0.1,ip_dst_novelty:0,ip_rule_novelty:0.2},ti:{is_malicious:false,country:"IN",isp:"Internal",abuse_score:0,total_reports:0,misp_hits:0,is_tor:false,hostnames:[]},hash:{hash:"",meaningful_name:"",type_description:"",malicious_votes:0,misp_hits:0},chain:[],events:[{t:"2026-09-30T03:02:11",rule:"60122",agent:"HQ-CT-APP03-11",desc:"Multiple failed logons for svc_backup",log:"count=12 window=5m status=4625"}],label:"false_positive",xgb:"fp",xgbConf:0.77,ai:{summary:"Stale service-account password causing repeated 4625 failures from known host.",intent:"Benign misconfiguration.",playbook:["Update service credential","Add auto-ignore rule"],confidence:0.8,sev:"LOW"}},
+ {id:"e5a71b90",sev:"low",type:"UEBA_ANOMALY",title:"Off-hours admin session on HQ-FS-02",host:"HQ-FS-02",host_ip:"192.168.99.55",user:"HMCTADMIN",src:"192.168.99.24",dst:"HQ-FS-02",risk:44,behavior:40,lstm:0.28,asset:0.6,tier:"High",model:"windows",eventID:"4624",ts:"2026-09-29T02:41:00+05:30",status:"resolved",analyst:"soc",tactic:"Discovery",techniques:["T1087"],techniqueNames:["Account Discovery"],matched:"Risk:44% [anom:40]",breakdown:"anom:40",signals:{ip_hour_novelty:0.3,ip_burst:0,host_rule_novelty:0.2,host_hour_novelty:0.7,host_dst_novelty:0.2,host_burst:0,ip_dst_novelty:0,ip_rule_novelty:0.3},ti:{is_malicious:false,country:"IN",isp:"Internal",abuse_score:0,total_reports:0,misp_hits:0,is_tor:false,hostnames:[]},hash:{hash:"",meaningful_name:"",type_description:"",malicious_votes:0,misp_hits:0},chain:[],events:[{t:"2026-09-29T02:41:00",rule:"200130",agent:"HQ-FS-02",desc:"Logon outside business hours",log:"eventID=4624 user=HMCTADMIN hour=02"}],label:"true_positive",xgb:"tp",xgbConf:0.61,ai:{summary:"Known admin off-hours login, low novelty.",intent:"Likely legitimate maintenance.",playbook:["Confirm change window"],confidence:0.6,sev:"LOW"}},
+ {id:"9a0c447e",sev:"medium",type:"ROOTKIT",title:"Correlated ROOTKIT signal across HQ-CT-APP03-11",host:"HQ-CT-APP03-11",host_ip:"192.168.99.239",user:"system",src:"192.168.99.239",dst:"",risk:64,behavior:60,lstm:0.39,asset:0.5,tier:"Medium",model:"generic",eventID:"",ts:"2026-10-01T20:34:14+05:30",status:"new",analyst:"",tactic:"Persistence",techniques:["T1543"],techniqueNames:["Create or Modify System Process"],matched:"Risk:64% [anom:60 | chain+4]",breakdown:"anom:60 | chain+4",signals:{ip_hour_novelty:0.1,ip_burst:0,host_rule_novelty:0.5,host_hour_novelty:0.3,host_dst_novelty:0.2,host_burst:0.1,ip_dst_novelty:0,ip_rule_novelty:0.4},ti:{is_malicious:false,country:"",isp:"",abuse_score:0,total_reports:0,misp_hits:0,is_tor:false,hostnames:[]},hash:{hash:"",meaningful_name:"",type_description:"",malicious_votes:0,misp_hits:0},chain:[{type:"ROOTKIT",source:"generic",count:2}],events:[{t:"2026-10-01T20:34:14",rule:"59800",agent:"HQ-CT-APP03-11",desc:"Kernel module / driver install detected",log:"module=xyz.sys signed=false"}],label:"",xgb:"pending",xgbConf:0.0,ai:{summary:"Unsigned driver install correlated with earlier host anomaly.",intent:"Possible persistence via malicious driver.",playbook:["Verify signature/source","Quarantine file","Rebuild if unknown"],confidence:0.58,sev:"MEDIUM"}},
+ {id:"1f8ba772",sev:"high",type:"UEBA_ANOMALY",title:"Suspicious PowerShell encoded command on HQ-AD-01",host:"HQ-AD-01",host_ip:"192.168.99.10",user:"HMCTADMIN",src:"192.168.99.24",dst:"HQ-AD-01",risk:76,behavior:73,lstm:0.55,asset:0.9,tier:"Critical",model:"windows",eventID:"4104",ts:"2026-10-01T17:22:05+05:30",status:"new",analyst:"",tactic:"Execution",techniques:["T1059.001","T1027"],techniqueNames:["PowerShell","Obfuscated Files or Information"],matched:"Risk:76% [anom:73 | enc+3]",breakdown:"anom:73 | enc+3",signals:{ip_hour_novelty:0.2,ip_burst:0,host_rule_novelty:0.6,host_hour_novelty:0.4,host_dst_novelty:0.3,host_burst:0.2,ip_dst_novelty:0.1,ip_rule_novelty:0.7},ti:{is_malicious:false,country:"",isp:"",abuse_score:0,total_reports:0,misp_hits:0,is_tor:false,hostnames:[]},hash:{hash:"",meaningful_name:"",type_description:"",malicious_votes:0,misp_hits:0},chain:[],events:[{t:"2026-10-01T17:22:05",rule:"91802",agent:"HQ-AD-01",desc:"Base64 encoded PowerShell",log:"powershell.exe -enc SQBFAFgA..."}],label:"",xgb:"pending",xgbConf:0.0,ai:{summary:"Encoded PowerShell executed on a DC-adjacent host.",intent:"Defense evasion / staged payload execution.",playbook:["Decode & inspect payload","Collect script block logs","Check for persistence"],confidence:0.63,sev:"HIGH"}},
+ {id:"77c2e10b",sev:"low",type:"UEBA_ANOMALY",title:"New external IP contact from HQ-FS-02",host:"HQ-FS-02",host_ip:"192.168.99.55",user:"HMCTADMIN",src:"192.168.99.55",dst:"45.76.11.20",risk:41,behavior:38,lstm:0.22,asset:0.6,tier:"High",model:"windows",eventID:"3",ts:"2026-09-28T11:12:00+05:30",status:"resolved",analyst:"soc",tactic:"Command and Control",techniques:["T1071"],techniqueNames:["Application Layer Protocol"],matched:"Risk:41% [anom:38]",breakdown:"anom:38",signals:{ip_hour_novelty:0.5,ip_burst:0,host_rule_novelty:0.1,host_hour_novelty:0.2,host_dst_novelty:0.4,host_burst:0,ip_dst_novelty:0.3,ip_rule_novelty:0.2},ti:{is_malicious:true,country:"US",isp:"Vultr",abuse_score:35,total_reports:4,misp_hits:0,is_tor:false,hostnames:[]},hash:{hash:"",meaningful_name:"",type_description:"",malicious_votes:0,misp_hits:0},chain:[],events:[{t:"2026-09-28T11:12:00",rule:"61104",agent:"HQ-FS-02",desc:"Outbound HTTPS to rare external IP",log:"dst=45.76.11.20 dport=443"}],label:"false_positive",xgb:"fp",xgbConf:0.69,ai:{summary:"Single connection to a VPS IP with low abuse signal.",intent:"Likely software update.",playbook:["Confirm with asset owner"],confidence:0.5,sev:"LOW"}}
+];
+
+/* ================= helpers ================= */
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function fmt(iso){var d=new Date(iso);return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function riskCls(r){return r>=80?'hi':(r>=60?'md':'lo');}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');setTimeout(function(){t.classList.remove('on');},1900);}
+
+/* ================= query engine ================= */
+var EXACT=['severity','status','label','xgb','ti','model','eventid'];
+function hay(i){return [i.id,i.type,i.host,i.host_ip,i.user,i.src,i.dst,i.title,i.tactic,(i.techniques||[]).join(' '),(i.techniqueNames||[]).join(' '),i.events.map(function(e){return e.rule+' '+e.desc;}).join(' ')].join(' ').toLowerCase();}
+function fieldVal(i,k){
+  switch(k){case'severity':return i.sev;case'status':return i.status;case'type':return i.type;case'host':return i.host;
+   case'host_ip':return i.host_ip;case'user':case'username':return i.user;case'model':return i.model;case'tactic':return i.tactic;
+   case'analyst':return i.analyst||'';case'incident_id':return i.id;case'eventid':case'event_id':return i.eventID;
+   case'label':return i.label||'none';case'xgb':return i.xgb;case'ti':return i.ti.is_malicious?'malicious':'clean';
+   case'mitre':case'technique':return (i.techniques||[]).join(' ');case'src':case'source_ip':return i.src;case'dst':case'destination_ip':return i.dst;
+   case'risk':case'ueba_score':case'ueba_risk_score':return i.risk;case'behavior':return i.behavior;case'lstm':return i.lstm;case'asset':return i.asset;
+   case'event_count':case'events':return i.events.length;default:return '';}
+}
+function wild(str,pat){str=String(str).toLowerCase();pat=String(pat).toLowerCase();
+  if(pat.indexOf('*')<0)return str.indexOf(pat)>=0;
+  try{return new RegExp('^'+pat.replace(/[.+?^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*')+'$').test(str);}catch(e){return false;}}
+function clauseMatch(i,c){
+  if(c.text)return hay(i).indexOf(c.text)>=0;
+  var fv=fieldVal(i,c.field);
+  if(/^(>=|<=|>|<)$/.test(c.op)){var n=Number(fv),v=Number(c.val);if(isNaN(n)||isNaN(v))return false;
+    return c.op==='>='?n>=v:c.op==='<='?n<=v:c.op==='>'?n>v:n<v;}
+  var vals=String(c.val).split(',').map(function(s){return s.trim();}).filter(Boolean);
+  if(EXACT.indexOf(c.field)>=0)return vals.some(function(v){return String(fv).toLowerCase()===v||wild(fv,v);});
+  return vals.some(function(v){return wild(fv,v);});
+}
+function parseGroups(q){
+  q=String(q||'').replace(/\s*(>=|<=|>|<)\s*/g,'$1');
+  return q.split(/\s+OR\s+/i).map(function(grp){
+    var toks=(grp.match(/[^\s"]+|"[^"]*"/g)||[]),out=[],negNext=false;
+    toks.forEach(function(tok){
+      if(/^AND$/i.test(tok))return;
+      if(/^NOT$/i.test(tok)){negNext=!negNext;return;}
+      var neg=negNext;negNext=false;
+      if(tok[0]==='-'){neg=!neg;tok=tok.slice(1);}
+      var m=tok.match(/^([a-zA-Z_]+)(>=|<=|>|<|:)(.+)$/);
+      if(m){out.push({neg:neg,field:m[1].toLowerCase(),op:m[2],val:m[3].replace(/"/g,'').toLowerCase()});}
+      else if(tok.trim()){out.push({neg:neg,text:tok.replace(/"/g,'').toLowerCase()});}
+    });
+    return out;
+  });
+}
+function railOK(i){
+  var sev=$('f-sev').value,st=$('f-status').value,lb=$('f-label').value,ty=$('f-type').value,xg=$('f-xgb').value;
+  return (!sev||i.sev===sev)&&(!st||i.status===st)&&(!lb||(i.label||'none')===lb)&&(!ty||i.type===ty)&&(!xg||i.xgb===xg);
+}
+function applyQuery(){
+  var q=$('query').value.trim(),groups=q?parseGroups(q):[[]];
+  return INC.filter(function(i){
+    if(!railOK(i))return false;
+    if(!q)return true;
+    return groups.some(function(g){return g.every(function(c){var m=clauseMatch(i,c);return c.neg?!m:m;});});
+  });
+}
+function clauseChip(c){
+  var label=c.text?('"'+c.text+'"'):(c.field+c.op+c.val);
+  return '<span class="chip'+(c.neg?' neg':'')+'"><b>'+(c.neg?'NOT ':'')+'</b>'+esc(label)+'</span>';
+}
+function renderQChips(){
+  var q=$('query').value;
+  var html='';
+  if(q){html=parseGroups(q).map(function(g){return g.map(clauseChip).join('<span class="muted" style="font-size:10px;padding:0 2px">AND</span>');}).join('<span class="muted" style="font-size:10px;padding:0 4px">OR</span>');}
+  $('qchips').innerHTML=html||'<span class="muted" style="font-size:11px">No query. Try <b>host:HQ-AD-01 AND severity:critical</b>, <b>-user:system</b>, <b>risk &gt;= 80</b>, <b>host:HQ-DC-01 OR host:HQ-AD-01</b></span>';
+}
+function addTok(tok){var q=$('query').value.trim();$('query').value=q?q+' AND '+tok:tok;runAll();}
+function excludeTok(tok){addTok('-'+tok);}
+
+/* ================= KPIs ================= */
+function renderKpis(){
+  var k=[['Total incidents',128,'+12% vs prev 7d','',[4,6,5,8,7,9,8],'#EF843C'],
+    ['Critical',9,'needs action','crit',[1,2,1,3,2,3,2],'#dc2626'],
+    ['High',31,'triage queue','high',[3,4,3,5,4,6,5],'#ea580c'],
+    ['Open / Untriaged',42,'status = new','low',[6,7,5,8,7,6,7],'#16a34a'],
+    ['True positive rate','59%','554 TP / 376 FP','',[55,57,56,58,59,58,59],'#2563eb'],
+    ['Median risk score',81,'UEBA threshold 79','med',[78,79,80,81,80,82,81],'#ca8a04']];
+  $('kpis').innerHTML=k.map(function(x){return '<div class="card kpi '+x[3]+'"><span class="bar"></span><span class="lab">'+x[0]+'</span><span class="val">'+x[1]+'</span><span class="sub">'+x[2]+'</span><canvas width="70" height="26" data-pts="'+x[4].join(',')+'" data-col="'+x[5]+'"></canvas></div>';}).join('');
+  document.querySelectorAll('.kpi canvas').forEach(function(cv){
+    var pts=cv.dataset.pts.split(',').map(Number),col=cv.dataset.col,ctx=cv.getContext('2d'),w=cv.width,h=cv.height;
+    var mx=Math.max.apply(null,pts),mn=Math.min.apply(null,pts),r=(mx-mn)||1;ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();
+    pts.forEach(function(p,i){var x=i/(pts.length-1)*(w-2)+1,y=h-2-(p-mn)/r*(h-6);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
+  });
+}
+/* ================= viz ================= */
+function renderViz(){
+  var days=['25','26','27','28','29','30','01'],data=[[3,5,1,2],[6,7,3,4],[2,4,2,1],[5,9,4,6],[4,6,3,3],[7,8,5,4],[5,10,4,5]];
+  var mx=1;data.forEach(function(d){d.forEach(function(x){if(x>mx)mx=x;});});
+  $('trend').innerHTML=days.map(function(d,i){var segs=data[i],col=['var(--crit)','var(--high)','var(--med)','var(--low)'];
+    return '<div class="c">'+segs.map(function(v,j){return '<div class="s" style="height:'+Math.round(v/mx*100)+'%;background:'+col[j]+'"></div>';}).join('')+'<div class="xl">'+d+'</div></div>';}).join('');
+  var c=9,h=31,m=48,l=40,tot=c+h+m+l;
+  $('donut').style.background='conic-gradient(var(--crit) 0 '+(c/tot*360)+'deg,var(--high) 0 '+((c+h)/tot*360)+'deg,var(--med) 0 '+((c+h+m)/tot*360)+'deg,var(--low) 0 360deg)';
+  $('d-total').textContent=tot;
+  $('donutleg').innerHTML=[['Critical',c,'var(--crit)'],['High',h,'var(--high)'],['Medium',m,'var(--med)'],['Low',l,'var(--low)']].map(function(x){return '<span><i style="background:'+x[2]+'"></i>'+x[0]+' &middot; <b>'+x[1]+'</b></span>';}).join('');
+  var TP=INC.filter(function(i){return i.label==='true_positive';}).length,FP=INC.filter(function(i){return i.label==='false_positive';}).length,UN=INC.length-TP-FP;
+  var TPt=TP+554,FPt=FP+376,UNt=UN+42,T=TPt+FPt+UNt;
+  $('ls-tp').textContent=TPt;$('ls-fp').textContent=FPt;$('ls-un').textContent=UNt;
+  $('lb-tp').style.width=(TPt/T*100)+'%';$('lb-fp').style.width=(FPt/T*100)+'%';$('lb-un').style.width=(UNt/T*100)+'%';
+  var buckets=[0,0,0,0];INC.forEach(function(i){buckets[i.risk<40?0:i.risk<60?1:i.risk<80?2:3]++;});
+  var bm=Math.max.apply(null,buckets)||1,labels=['0-39','40-59','60-79','80-100'];
+  $('hist').innerHTML=buckets.map(function(v,i){return '<div class="b"><div class="bar" style="height:'+Math.max(4,v/bm*88)+'px" title="'+v+'"></div><div class="lb">'+labels[i]+'</div></div>';}).join('');
+  var hosts=['HQ-CT-APP03-11','HQ-AD-01','HQ-DC-01','HQ-FS-02','HQ-FW-01'];
+  function inten(v){return 'rgba(239,132,60,'+(0.08+v/6*0.85)+')';}
+  var hm='<div class="hl"></div>'+days.map(function(d){return '<div class="hc">'+d+'</div>';}).join('');
+  hosts.forEach(function(hh,hi){hm+='<div class="hl">'+hh+'</div>';for(var di=0;di<7;di++){var v=((hi*3+di*5)%7);hm+='<div class="cell" style="background:'+inten(v)+'" title="'+hh+' '+days[di]+': '+v+'"></div>';}});
+  $('heat').innerHTML=hm;
+  var hostsT=[['HQ-CT-APP03-11',34],['HQ-AD-01',21],['HQ-DC-01',17],['HQ-FS-02',12],['HQ-FW-01',8]],hmx=34;
+  $('hosts').innerHTML=hostsT.map(function(x){return '<div class="hbar"><div class="r"><span>'+x[0]+'</span><span>'+x[1]+'</span></div><div class="t"><div class="f" style="width:'+x[1]/hmx*100+'%"></div></div></div>';}).join('');
+  var matrix=[['Initial Access',1],['Execution',14],['Persistence',9],['Priv Esc',6],['Defense Evasion',18],['Credential Access',22],['Discovery',31],['Lateral Movement',12],['Collection',4],['C2',7],['Exfiltration',2],['Impact',3]];
+  $('matrix').innerHTML=matrix.map(function(x){var cls=x[1]>=20?'hot':x[1]>=10?'warm':'';return '<div class="mtile '+cls+'"><div class="n">'+x[1]+'</div><div class="t">'+x[0]+'</div></div>';}).join('');
+}
+/* ================= table ================= */
+var selected=INC[0],selIds={};
+function labelCell(i){return i.label==='true_positive'?'<span class="lbl tp">TP</span>':i.label==='false_positive'?'<span class="lbl fp">FP</span>':'<span class="lbl none">—</span>';}
+function xgbCell(i){return i.xgb==='pending'?'<span class="lbl none">pending</span>':i.xgb==='tp'?'<span class="lbl tp">TP '+Math.round(i.xgbConf*100)+'%</span>':'<span class="lbl fp">FP '+Math.round(i.xgbConf*100)+'%</span>';}
+function renderTable(){
+  var rows=applyQuery();
+  $('count').textContent=rows.length+' of 128';$('match-n').textContent=rows.length;
+  $('rows').innerHTML=rows.map(function(i){
+    var tpOn=i.label==='true_positive'?' on':'',fpOn=i.label==='false_positive'?' on':'';
+    return '<tr class="row'+(selected&&selected.id===i.id?' sel':'')+'" data-id="'+i.id+'">'+
+      '<td class="muted mono">'+fmt(i.ts)+'</td>'+
+      '<td><span class="sev '+i.sev+'"><i></i>'+i.sev+'</span></td>'+
+      '<td class="mono">'+i.id+'</td>'+
+      '<td>'+esc(i.type)+'</td>'+
+      '<td><span class="cv" data-inc="'+i.id+'" data-field="host" data-val="'+esc(i.host)+'">'+esc(i.host)+'</span></td>'+
+      '<td><span class="cv" data-inc="'+i.id+'" data-field="user" data-val="'+esc(i.user)+'">'+esc(i.user)+'</span></td>'+
+      '<td><span class="risk '+riskCls(i.risk)+'">'+i.risk+'</span></td>'+
+      '<td>'+xgbCell(i)+'</td>'+
+      '<td><span class="cv mono" data-inc="'+i.id+'" data-field="mitre" data-val="'+esc((i.techniques||[])[0]||'')+'">'+esc((i.techniques||[])[0]||'-')+'</span></td>'+
+      '<td>'+labelCell(i)+'</td>'+
+      '<td><span class="pill st-'+i.status+'">'+i.status+'</span></td>'+
+      '<td><span style="display:inline-flex;gap:4px;align-items:center">'+
+        '<input type="checkbox" class="rowchk" data-id="'+i.id+'"'+(selIds[i.id]?' checked':'')+' title="Select for bulk">'+
+        '<button class="act tp'+tpOn+'" data-mark="true_positive" data-id="'+i.id+'" title="Mark True Positive (labels XGBoost)">TP</button>'+
+        '<button class="act fp'+fpOn+'" data-mark="false_positive" data-id="'+i.id+'" title="Mark False Positive (labels XGBoost)">FP</button>'+
+      '</span></td></tr>';
+  }).join('');
+  document.querySelectorAll('tr.row').forEach(function(tr){
+    tr.onclick=function(e){
+      if(e.target.closest('button')||e.target.closest('input')||e.target.closest('.cv'))return;
+      selected=INC.filter(function(x){return x.id===tr.dataset.id;})[0];renderTable();renderDetail();};
+  });
+  document.querySelectorAll('.rowchk').forEach(function(ch){ch.onclick=function(e){e.stopPropagation();selIds[ch.dataset.id]=ch.checked;renderBulk();};});
+  document.querySelectorAll('button[data-mark]').forEach(function(b){
+    b.onclick=function(e){e.stopPropagation();setLabel([b.dataset.id],b.dataset.mark,true);};
+  });
+  document.querySelectorAll('.cv').forEach(function(c){
+    c.title='Click to include · Alt/Shift+Click to exclude';
+    c.onclick=function(e){e.stopPropagation();var tok=c.dataset.field+':'+c.dataset.val;
+      if(e.altKey||e.shiftKey)excludeTok(tok);else addTok(tok);};
+  });
+  renderBulk();
+}
+function renderBulk(){var n=Object.keys(selIds).filter(function(k){return selIds[k];}).length;$('bulk').classList.toggle('on',n>0);$('bulk-n').textContent=n+' selected';}
+function setLabel(ids,label,keep){ids.forEach(function(id){var i=INC.filter(function(x){return x.id===id;})[0];if(i){i.label=(i.label===label?'':label);}});
+  toast('Marked '+ids.length+' incident(s) as '+label.replace('_',' ')+(keep?'':''));renderTable();renderDetail();renderViz();}
+/* ================= detail ================= */
+var activePane='overview';
+function field(k,v){return '<div class="field"><span class="k">'+k+'</span><span class="v">'+v+'</span></div>';}
+function vf(i,f,val,shown){return '<span class="cv" data-inc="'+i.id+'" data-field="'+f+'" data-val="'+esc(val)+'">'+esc(shown||val)+'</span><span class="cvact"><button data-incf="'+i.id+'" data-field="'+f+'" data-val="'+esc(val)+'" data-mode="inc" title="Include">+</button><button data-incf="'+i.id+'" data-field="'+f+'" data-val="'+esc(val)+'" data-mode="exc" title="Exclude">&minus;</button></span>';}
+function chips(list,cls){return '<div class="chips">'+list.map(function(x){return '<span class="chip '+(cls||'')+'">'+esc(x)+'</span>';}).join('')+'</div>';}
+function sb(lab,val,mx,col){return '<div class="scorebar"><span class="lab">'+lab+'</span><div class="t"><div class="f" style="width:'+Math.round(val/(mx||100)*100)+'%;background:'+(col||'var(--accent)')+'"></div></div><span class="num">'+val+'</span></div>';}
+function renderDetail(){
+  var i=selected;if(!i)return;
+  $('d-id').textContent='INC-'+i.id.toUpperCase();$('d-title').textContent=i.title;
+  var se=$('d-sev');se.className='sev '+i.sev;se.innerHTML='<i></i>'+i.sev.toUpperCase();
+  var lc=i.label==='true_positive'?'tp':i.label==='false_positive'?'fp':'none',lt=i.label==='true_positive'?'TRUE POSITIVE':i.label==='false_positive'?'FALSE POSITIVE':'UNLABELED';
+  $('d-chips').innerHTML='<span class="pill st-'+i.status+'">'+i.status+'</span><span class="pill">'+esc(i.type)+'</span><span class="pill">risk '+i.risk+'</span><span class="lbl '+lc+'">'+lt+'</span>';
+  var p={};
+  p.overview='<div class="grid2">'+field('Description',esc(i.title))+field('Incident type',esc(i.type))+field('Host / Agent',vf(i,'host',i.host))+field('Host IP',vf(i,'host_ip',i.host_ip))+field('User',vf(i,'user',i.user))+field('Source IP',vf(i,'src',i.src||'-'))+field('Destination',vf(i,'dst',i.dst||'-'))+field('Source model',vf(i,'model',i.model))+field('Event ID',vf(i,'eventid',i.eventID||'-'))+field('Asset tier',esc(i.tier))+'</div>'+
+    '<div class="mt" style="font-size:10px;color:var(--muted);margin-top:6px">Tip: click a value to include it in the query, or use + / &minus; to include/exclude.</div>'+
+    '<div class="section">Risk assessment</div>'+sb('UEBA risk score',i.risk,100)+sb('Behavior score',i.behavior,100)+sb('LSTM score',Math.round(i.lstm*100),100,'var(--info)')+sb('Asset criticality',Math.round(i.asset*100),100,'var(--med)')+'<div class="muted" style="font-size:10px;font-style:italic;margin-top:4px">Matched: '+esc(i.matched)+'</div>';
+  var sig=Object.keys(i.signals||{});
+  p.detect='<div class="section">Score breakdown</div>'+chips(i.breakdown.split('|').map(function(s){return s.trim();}))+'<div class="section">Behavior signals</div>'+sig.map(function(k){return sb(k.replace(/_/g,' '),i.signals[k],1,i.signals[k]>0.7?'var(--high)':'var(--accent)');}).join('')+'<div class="section">Model output</div><div class="xgb"><div class="grid2">'+field('XGBoost state',i.xgb==='pending'?'pending labels':'trained')+field('XGBoost confidence',i.xgbConf||'—')+field('Auto-triaged','no')+field('Source model',esc(i.model))+'</div></div>';
+  p.label='<div class="section">Analyst feedback (labels XGBoost training set)</div><div class="muted" style="font-size:11px">Your verdict is written to <b>feedback.db</b> and feeds the next XGBoost retrain.</div>'+
+    '<div class="labelbig"><button class="tp" id="lbl-tp">TRUE POSITIVE<span>confirm malicious / action</span></button><button class="fp" id="lbl-fp">FALSE POSITIVE<span>benign / tune out</span></button></div>'+
+    '<div class="conf">Current: <span class="lbl '+lc+'">'+lt+'</span> '+(i.xgb!=='pending'?'&middot; model said <b>'+i.xgb.toUpperCase()+'</b> at '+Math.round(i.xgbConf*100)+'%':'')+'</div>'+
+    '<div class="section">Supervised signals</div>'+['ueba_score '+i.risk,'lstm_score '+i.lstm,'behavior '+i.behavior,'asset_criticality '+i.asset].map(function(x){return '<span class="chip">'+x+'</span>';}).join('')+
+    '<div class="section">XGBoost training log</div><div class="xgb"><div class="grid2">'+field('Labels total','930 (554 TP / 376 FP)')+field('Last trained','2026-09-28 02:00')+field('Accuracy','0.86')+field('Quality gate','needs > majority class')+'</div></div>'+
+    '<div class="btnrow"><button id="lbl-ignore">Ignore / auto-ignore</button><button>Add to whitelist</button></div>';
+  p.mitre='<div class="section">Tactic</div>'+chips([i.tactic])+'<div class="section">Techniques</div>'+chips((i.techniques||[]).map(function(t,ix){return t+' '+(i.techniqueNames&&i.techniqueNames[ix]||'');}),'t')+'<div class="section">Pivot</div><button class="sm" id="pivot-t">Show all incidents with this technique</button>';
+  p.ioc='<div class="section">Network indicators</div><div class="grid2">'+field('Source IP',vf(i,'src',i.src||'-'))+field('Destination IP',vf(i,'dst',i.dst||'-'))+'</div><div class="section">Threat-intel enrichment</div><div class="grid2">'+field('Malicious',i.ti.is_malicious?'<span style="color:var(--crit);font-weight:700">yes</span>':'no')+field('Abuse score',i.ti.abuse_score)+field('Country',esc(i.ti.country||'-'))+field('ISP',esc(i.ti.isp||'-'))+field('Total reports',i.ti.total_reports)+field('MISP hits',i.ti.misp_hits)+field('TOR',i.ti.is_tor?'yes':'no')+field('Hostnames',esc((i.ti.hostnames||[]).join(', ')||'-'))+'</div><div class="section">File / hash</div><div class="grid2">'+field('Hash',i.hash.hash?'<span class="mono">'+esc(i.hash.hash)+'</span>':'-')+field('Name',esc(i.hash.meaningful_name||'-'))+field('Type',esc(i.hash.type_description||'-'))+field('Malicious votes',i.hash.malicious_votes)+field('MISP hits',i.hash.misp_hits)+'</div>';
+  p.timeline=(i.chain&&i.chain.length?'<div class="section">Correlation chain</div>'+chips(i.chain.map(function(c){return c.type+' x'+c.count+' ('+c.source+')';})):'')+'<div class="section">Original events ('+i.events.length+')</div><div class="tl">'+i.events.map(function(e){return '<div class="ev"><div class="tm mono">'+esc(e.t)+'</div><div class="tx">'+esc(e.desc)+'</div><div class="de">rule '+esc(e.rule)+' &middot; agent '+esc(e.agent)+'</div><pre class="log">'+esc(e.log)+'</pre></div>';}).join('')+'</div>';
+  p.ai=i.ai?'<div class="ai"><span class="tag">AI synthesis &middot; confidence '+Math.round(i.ai.confidence*100)+'%</span><div class="section">Executive summary</div><div style="font-size:12px">'+esc(i.ai.summary)+'</div><div class="section">Assessed intent</div><div style="font-size:12px">'+esc(i.ai.intent)+'</div><div class="section">Severity assessment</div>'+chips([i.ai.sev])+'<div class="section">Containment playbook</div><ol class="playbook">'+i.ai.playbook.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol></div>'+'<div class="btnrow"><button class="primary">Run AI Analysis</button></div>':'<div class="muted">No AI analysis yet.</div><div class="btnrow"><button class="primary">Run AI Analysis</button></div>';
+  p.triage='<div class="section">Status</div><select id="t-status"><option'+(i.status==='new'?' selected':'')+'>new</option><option'+(i.status==='investigating'?' selected':'')+'>investigating</option><option'+(i.status==='resolved'?' selected':'')+'>resolved</option><option'+(i.status==='ignored'?' selected':'')+'>ignored</option></select><div style="margin-top:8px"><input type="text" style="width:100%" placeholder="Analyst" value="'+esc(i.analyst||'')+'"></div><div style="margin-top:8px"><textarea placeholder="Investigation notes..."></textarea></div><div class="btnrow"><button class="primary">Save triage</button><button>Share</button></div><div class="audit">Append-only audit log &middot; last: '+(i.analyst?('status &rarr; '+esc(i.status)+' by '+esc(i.analyst)):'none')+'</div>';
+  $('panes').innerHTML=Object.keys(p).map(function(k){return '<div class="pane'+(k===activePane?' active':'')+'" id="pane-'+k+'">'+p[k]+'</div>';}).join('');
+  document.querySelectorAll('.tab').forEach(function(t){t.classList.toggle('active',t.dataset.p===activePane);t.onclick=function(){activePane=t.dataset.p;document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('active',x===t);});document.querySelectorAll('.pane').forEach(function(pp){pp.classList.toggle('active',pp.id==='pane-'+activePane);});};});
+  if($('lbl-tp'))$('lbl-tp').onclick=function(){setLabel([i.id],'true_positive');};
+  if($('lbl-fp'))$('lbl-fp').onclick=function(){setLabel([i.id],'false_positive');};
+  if($('lbl-ignore'))$('lbl-ignore').onclick=function(){toast('Ignore rule queued for '+i.id);};
+  if($('pivot-t'))$('pivot-t').onclick=function(){addTok('mitre:'+(i.techniques||[])[0]);activePane='overview';renderDetail();};
+  document.querySelectorAll('[data-incf]').forEach(function(b){b.onclick=function(e){e.stopPropagation();var tok=b.dataset.field+':'+b.dataset.val;if(b.dataset.mode==='exc')excludeTok(tok);else addTok(tok);};});
+}
+/* ================= wiring ================= */
+function runAll(){var sg=$('sugg');if(sg)sg.classList.remove('on');renderQChips();renderTable();renderDetail();}
+$('run').onclick=runAll;
+$('query').addEventListener('input',function(){
+  var last=this.value.split(/\s+/).pop(),s=$('sugg');
+  var fields=['severity:','status:','type:','host:','user:','model:','tactic:','label:','xgb:','ti:','mitre:','src:','dst:','risk>='];
+  var hits=fields.filter(function(f){return last===''||f.indexOf(last)===0;});
+  if(!last||hits.length){s.innerHTML='<div class="hint">fields &amp; operators (- to exclude, OR to combine)</div>'+hits.map(function(h){return '<div data-f="'+h+'">'+h+'</div>';}).join('');s.classList.add('on');}else s.classList.remove('on');
+});
+$('sugg').addEventListener('click',function(e){var d=e.target.closest('div[data-f]');if(!d)return;var s=$('query').value.split(/\s+/);s[s.length-1]=d.dataset.f;$('query').value=s.join(' ')+' ';$('sugg').classList.remove('on');$('query').focus();});
+$('query').addEventListener('blur',function(){setTimeout(function(){$('sugg').classList.remove('on');},150);});
+$('query').addEventListener('keydown',function(e){if(e.key==='Enter')runAll();});
+document.querySelectorAll('[data-preset]').forEach(function(b){b.onclick=function(){$('query').value=b.dataset.preset;runAll();};});
+['f-sev','f-status','f-label','f-type','f-xgb'].forEach(function(id){$(id).addEventListener('change',function(){renderTable();});});
+$('clearq').onclick=function(){$('query').value='';['f-sev','f-status','f-label','f-type','f-xgb'].forEach(function(id){$(id).value='';});runAll();};
+$('saveq').onclick=function(){toast('Saved view: "'+($('query').value||'all incidents')+'"');};
+$('refresh').onclick=function(){toast('Refreshed from OpenSearch + feedback.db');};
+$('export').onclick=function(){toast('Exported '+applyQuery().length+' incidents to CSV');};
+$('theme').onclick=function(){document.documentElement.classList.toggle('dark');};
+/* filter builder */
+var BFIELDS=[['any','Free text'],['host','Host'],['user','User'],['severity','Severity'],['status','Status'],['type','Type'],['model','Source model'],['tactic','Tactic'],['mitre','MITRE technique'],['src','Source IP'],['dst','Destination IP'],['label','Label'],['xgb','XGBoost'],['ti','Threat intel'],['risk','Risk score'],['eventid','Event ID']];
+$('b-field').innerHTML=BFIELDS.map(function(f){return '<option value="'+f[0]+'">'+f[1]+'</option>';}).join('');
+function buildToken(){
+  var f=$('b-field').value,op=$('b-op').value,v=$('b-val').value.trim();
+  if(!v){toast('Enter a value');return null;}
+  if(op==='!')return '-'+(f==='any'?v:f+':'+v);
+  if(f==='any')return v;
+  if(op==='>='||op==='<=')return f+op+v;
+  if(op==='=')return f+':'+v;
+  return f+':'+v;
+}
+$('b-add').onclick=function(){var t=buildToken();if(t)addTok(t);};
+$('b-excl').onclick=function(){var t=buildToken();if(t){if(t[0]==='-')addTok(t);else excludeTok(t);}};
+$('b-val').addEventListener('keydown',function(e){if(e.key==='Enter')$('b-add').click();});
+$('bulk-tp').onclick=function(){var ids=Object.keys(selIds).filter(function(k){return selIds[k];});setLabel(ids,'true_positive');selIds={};renderTable();};
+$('bulk-fp').onclick=function(){var ids=Object.keys(selIds).filter(function(k){return selIds[k];});setLabel(ids,'false_positive');selIds={};renderTable();};
+$('bulk-ignore').onclick=function(){toast('Ignored '+Object.keys(selIds).filter(function(k){return selIds[k];}).length+' incident(s)');selIds={};renderTable();};
+$('bulk-clear').onclick=function(){selIds={};renderTable();};
+var types={};INC.forEach(function(i){types[i.type]=1;});
+$('f-type').innerHTML='<option value="">All types</option>'+Object.keys(types).map(function(t){return '<option>'+esc(t)+'</option>';}).join('');
+renderKpis();renderViz();runAll();
+</script>
+</body>
+</html>

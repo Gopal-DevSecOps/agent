@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deploy Agent · Unishield 360</title>
+<style>
+  :root {
+    --bg: #10141a;
+    --bg-card: #1b212b;
+    --bg-card-hover: #232b38;
+    --border: #2c3542;
+    --border-active: #f26722;
+    --text: #e8ecf1;
+    --text-muted: #8b96a5;
+    --brand: #f26722;
+    --brand-light: #ff8a4d;
+    --brand-bg: rgba(242,103,34,0.12);
+    --code-bg: #0a0d12;
+    --green: #2ecc71;
+    --step-bg: #2c3542;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 28px; border-bottom: 1px solid var(--border); background: var(--bg-card); }
+  .topbar .logo { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; }
+  .topbar .logo .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); }
+  .topbar .right { display: flex; gap: 16px; align-items: center; color: var(--text-muted); font-size: 13px; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }
+  .step-head { display: flex; align-items: center; gap: 12px; margin: 28px 0 14px; }
+  .step-badge { width: 28px; height: 28px; border-radius: 50%; background: var(--step-bg); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: var(--text); border: 1px solid var(--border); }
+  .step-badge.active { background: var(--brand); border-color: var(--brand); }
+  .step-title { font-size: 16px; font-weight: 600; }
+  .step-desc { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
+  .os-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .os-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; cursor: pointer; transition: all .15s; }
+  .os-card:hover { background: var(--bg-card-hover); border-color: var(--brand); }
+  .os-card.selected { background: var(--brand-bg); border-color: var(--brand); }
+  .os-badge { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; font-weight: 700; font-size: 16px; margin-bottom: 10px; color: #fff; }
+  .os-badge.linux { background: #f7931e; }
+  .os-badge.debian { background: #c11f2f; }
+  .os-badge.windows { background: #2b579a; }
+  .os-badge.macos { background: #6e6e6e; }
+  .os-card .os-name { font-size: 14px; font-weight: 600; }
+  .os-card .os-arch { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+  .os-card .os-file { color: var(--text-muted); font-size: 11px; margin-top: 6px; word-break: break-all; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+  .field .hint { color: var(--text-muted); font-size: 12px; margin-bottom: 6px; }
+  .field input { width: 100%; padding: 11px 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; }
+  .field input:focus { outline: 2px solid var(--brand); border-color: transparent; }
+  .field select { width: 100%; padding: 11px 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; }
+  .field select:focus { outline: 2px solid var(--brand); border-color: transparent; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 7px 14px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; font-size: 13px; cursor: pointer; transition: all .15s; }
+  .chip:hover { border-color: var(--brand); }
+  .chip.selected { background: var(--brand-bg); border-color: var(--brand); color: var(--brand-light); }
+  .cmd-box { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .cmd-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--bg-card); border-bottom: 1px solid var(--border); }
+  .cmd-head .label { font-size: 12px; color: var(--text-muted); }
+  .cmd-head .copy { background: var(--brand); color: #fff; border: none; border-radius: 5px; padding: 6px 14px; font-size: 12px; cursor: pointer; font-weight: 600; }
+  .cmd-head .copy:hover { background: var(--brand-light); }
+  .cmd-head .copy.copied { background: var(--green); }
+  .cmd-body { padding: 16px; overflow-x: auto; }
+  .cmd-body pre { font-family: "Cascadia Code", Consolas, "Courier New", monospace; font-size: 13px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; color: #d6deeb; }
+  .note-box { background: var(--brand-bg); border: 1px solid var(--border-active); border-radius: 8px; padding: 12px 16px; font-size: 13px; margin-top: 14px; color: #ffd9c4; }
+  .btn-download { display: inline-flex; align-items: center; gap: 8px; background: var(--brand); color: #fff; border: none; border-radius: 6px; padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none; margin-top: 16px; }
+  .btn-download:hover { background: var(--brand-light); }
+  @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><span class="dot"></span>Unishield 360</div>
+  <div class="right"><span>Agents</span><span>Deploy</span></div>
+</div>
+
+<div class="wrap">
+  <h1>Deploy new agent</h1>
+  <div class="subtitle">Generate a command to download, install, and enroll an Unishield 360 agent on any system.</div>
+
+  <div class="step-head">
+    <div class="step-badge active">1</div>
+    <div><div class="step-title">Select the package to download and install</div><div class="step-desc">Choose your system and architecture.</div></div>
+  </div>
+  <div class="os-grid" id="osGrid"></div>
+
+  <div class="step-head">
+    <div class="step-badge">2</div>
+    <div><div class="step-title">Configure the agent</div><div class="step-desc">Set the Unishield 360 server address the agent will report to.</div></div>
+  </div>
+  <div class="form-grid">
+    <div class="field">
+      <label>Server address</label>
+      <div class="hint">The address the agent uses to communicate with the server. IP or FQDN.</div>
+      <input type="text" id="serverIp" placeholder="e.g. 100.110.74.122" value="100.110.74.122">
+    </div>
+    <div class="field">
+      <label>Agent name (optional)</label>
+      <div class="hint">By default the hostname is used. Must be unique once enrolled.</div>
+      <input type="text" id="agentName" placeholder="e.g. web-server-01">
+    </div>
+  </div>
+
+  <div class="step-head">
+    <div class="step-badge">3</div>
+    <div><div class="step-title">Environment / advanced options</div><div class="step-desc">Customize ports, credentials, or protocol for this deployment.</div></div>
+  </div>
+  <div id="advFields" class="form-grid">
+    <!-- Wazuh agent options (shown for deb/rpm/msi/pkg) -->
+    <div class="field wazuh-opt">
+      <label>Manager port</label>
+      <div class="hint">Wazuh reporting port (default 1514).</div>
+      <input type="text" id="managerPort" value="1514">
+    </div>
+    <div class="field wazuh-opt">
+      <label>Protocol</label>
+      <div class="hint">tcp or udp.</div>
+      <select id="protocol"><option value="tcp">tcp</option><option value="udp">udp</option></select>
+    </div>
+    <div class="field wazuh-opt">
+      <label>Enrollment port</label>
+      <div class="hint">Agent enrollment port (default 1515).</div>
+      <input type="text" id="enrollPort" value="1515">
+    </div>
+    <!-- Metricbeat options (shown for metricbeat-win) -->
+    <div class="field mb-opt">
+      <label>OpenSearch / indexer URL</label>
+      <div class="hint">Indexer host:port (default https://100.110.74.122:9200).</div>
+      <input type="text" id="osUrl" value="https://100.110.74.122:9200">
+    </div>
+    <div class="field mb-opt">
+      <label>OpenSearch username</label>
+      <div class="hint">Indexer user (default admin).</div>
+      <input type="text" id="osUser" value="admin">
+    </div>
+    <div class="field mb-opt">
+      <label>OpenSearch password</label>
+      <div class="hint">Indexer password for the user above.</div>
+      <input type="password" id="osPass" value="">
+    </div>
+    <div class="field mb-opt">
+      <label>Metricbeat index pattern</label>
+      <div class="hint">Index written per day (default metricbeat-7.10.2).</div>
+      <input type="text" id="mbIndex" value="metricbeat-7.10.2">
+    </div>
+  </div>
+
+  <div class="step-head">
+    <div class="step-badge">4</div>
+    <div><div class="step-title">Select one or more existing groups</div><div class="step-desc">Assign the agent to a configuration group (optional).</div></div>
+  </div>
+  <div class="chips" id="groupChips">
+    <div class="chip selected" data-group="default">Default</div>
+    <div class="chip" data-group="linux-servers">linux-servers</div>
+    <div class="chip" data-group="windows-pcs">windows-pcs</div>
+  </div>
+
+  <div class="step-head">
+    <div class="step-badge">5</div>
+    <div><div class="step-title">Run the following command to download and install the agent</div><div class="step-desc">You will need administrator privileges. Copy and run in a terminal on the target system.</div></div>
+  </div>
+  <div class="cmd-box">
+    <div class="cmd-head"><span class="label">Bash / PowerShell</span><button class="copy" id="copyBtn">Copy</button></div>
+    <div class="cmd-body"><pre id="cmdOut"></pre></div>
+  </div>
+
+  <div id="noteBox" class="note-box"></div>
+  <a class="btn-download" id="downloadBtn" href="#" onclick="return generateDownloadScript();">Download pre-configured installer</a>
+</div>
+
+<script>
+// My packages are hosted on my server; the rest use Wazuh's official packages.
+var ORIGIN   = window.location.origin;                                // same host the page is served from
+var MY_BASE   = ORIGIN + "/downloads";                                 // Unishield 360 (built from our source)
+var WAZUH_BASE = "https://packages.wazuh.com/4.x";                  // Official Wazuh prebuilt packages
+
+var PACKAGES = [
+  // CentOS / RHEL / Fedora / Amazon Linux (RPM)
+  { id: "rpm-amd64",    os: "Linux RPM",    cls: "linux",   badge: "R",  arch: "amd64 / x86_64",   base: MY_BASE,    file: "unishield-agent-4.14.7-1.x86_64.rpm",   install: "rpm", shell: "bash" },
+  { id: "rpm-aarch64",  os: "Linux RPM",    cls: "linux",   badge: "R",  arch: "aarch64 / arm64",   base: WAZUH_BASE, file: "yum/wazuh-agent-4.14.7-1.aarch64.rpm", install: "rpm", shell: "bash" },
+  // Ubuntu / Debian (DEB)
+  { id: "deb-amd64",    os: "Ubuntu / Debian", cls: "debian", badge: "D", arch: "amd64",            base: MY_BASE,    file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", shell: "bash" },
+  { id: "deb-aarch64",  os: "Ubuntu / Debian", cls: "debian", badge: "D", arch: "arm64 / aarch64",   base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", shell: "bash" },
+  // Windows
+  { id: "msi",          os: "Windows",       cls: "windows", badge: "W", arch: "32/64-bit",          base: MY_BASE,    file: "unishield-agent-4.14.7.exe",   install: "msi", shell: "powershell" },
+  // Windows Metricbeat (performance metrics -> Unishield 360 indexer)
+  { id: "metricbeat-win", os: "Windows Metricbeat", cls: "windows", badge: "M", arch: "amd64",       base: MY_BASE,    file: "unishield-metric-agent-7.10.2.exe", install: "metricbeat", shell: "powershell" },
+  // Linux Metricbeat (performance metrics -> Unishield 360 indexer)
+  { id: "metricbeat-deb", os: "Ubuntu / Debian Metricbeat", cls: "debian", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", shell: "bash" },
+  { id: "metricbeat-rpm", os: "Linux RPM Metricbeat",       cls: "linux",   badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent-7.10.2-1.x86_64.rpm", install: "metricbeat-linux", shell: "bash" },
+  // macOS
+  { id: "macos-intel",  os: "macOS",         cls: "macos",   badge: "A", arch: "Intel",              base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.intel64.pkg", install: "pkg", shell: "bash" },
+  { id: "macos-arm",    os: "macOS",         cls: "macos",   badge: "A", arch: "Apple silicon",      base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.arm64.pkg",   install: "pkg", shell: "bash" }
+];
+
+var selectedId = "deb-amd64";
+var selectedGroups = { "default": true };
+
+function getPkg() { return PACKAGES.find(function(p){ return p.id === selectedId; }); }
+
+(function renderOs() {
+  var grid = document.getElementById("osGrid");
+  PACKAGES.forEach(function(p) {
+    var div = document.createElement("div");
+    div.className = "os-card" + (p.id === selectedId ? " selected" : "");
+    div.innerHTML =
+      '<div class="os-badge ' + p.cls + '">' + p.badge + '</div>' +
+      '<div class="os-name">' + p.os + '</div>' +
+      '<div class="os-arch">' + p.arch + '</div>' +
+      '<div class="os-file">' + p.file + '</div>';
+    div.onclick = function(){ selectedId = p.id; renderAll(); };
+    grid.appendChild(div);
+  });
+})();
+
+document.querySelectorAll(".chip").forEach(function(chip){
+  chip.onclick = function(){
+    var g = chip.dataset.group;
+    if (g === "default") return;
+    chip.classList.toggle("selected");
+    if (chip.classList.contains("selected")) selectedGroups[g] = true; else delete selectedGroups[g];
+    renderAll();
+  };
+});
+
+function buildCommand() {
+  var p = getPkg();
+  var ip = document.getElementById("serverIp").value.trim();
+  var name = document.getElementById("agentName").value.trim();
+  var groups = Object.keys(selectedGroups);
+  var url = p.base + "/" + p.file;
+  // My server uses a self-signed cert -> needs -k; Wazuh official uses valid TLS.
+  var curlFlag = (p.base === MY_BASE) ? " -k" : "";
+
+  // ---- Wazuh agent env vars (deb/rpm/pkg) ----
+  if (p.install === "rpm" || p.install === "deb" || p.install === "pkg") {
+    var port = document.getElementById("managerPort").value.trim() || "1514";
+    var proto = document.getElementById("protocol").value || "tcp";
+    var enr = document.getElementById("enrollPort").value.trim() || "1515";
+    var env = " WAZUH_MANAGER='" + ip + "'" +
+              " WAZUH_MANAGER_PORT='" + port + "'" +
+              " WAZUH_PROTOCOL='" + proto + "'" +
+              " WAZUH_REGISTRATION_PORT='" + enr + "'";
+    if (name) env += " WAZUH_AGENT_NAME='" + name + "'";
+    if (groups.length) env += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
+    if (p.install === "rpm") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " rpm -ihv " + p.file;
+    if (p.install === "deb") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " dpkg -i " + p.file;
+    if (p.install === "pkg") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " installer -pkg " + p.file + " -target /";
+    return "";
+  }
+
+  var osUser = document.getElementById("osUser").value.trim() || "admin";
+  var osPass = document.getElementById("osPass").value.trim();
+  var osUrl = document.getElementById("osUrl").value.trim() || "https://100.110.74.122:9200";
+  var mbIndex = document.getElementById("mbIndex").value.trim() || "metricbeat-7.10.2";
+  var urlRepl = "-replace 'hosts: \\[[^]]*\\]', 'hosts: [\"" + osUrl + "\"]'";
+  var credPatch = osPass ? "Set-Content -Path 'C:\\Program Files (x86)\\ossec-agent\\metricbeat-oss\\metricbeat.yml' -Value ((Get-Content 'C:\\Program Files (x86)\\ossec-agent\\metricbeat-oss\\metricbeat.yml' -Raw) " + urlRepl + " -replace 'username: \".*\"', 'username: \"" + osUser + "\"' -replace 'password: \".*\"', 'password: \"" + osPass + "\"' -replace 'index: \"[^\"]*\"', 'index: \"" + mbIndex + "-%{+yyyy.MM.dd}\"')\nRestart-Service metricbeat -ErrorAction SilentlyContinue\n" : "";
+
+  // ---- Combined installer (Wazuh agent + optional Metricbeat component) ----
+  if (p.install === "msi") {
+    var port = document.getElementById("managerPort").value.trim() || "1514";
+    var proto2 = document.getElementById("protocol").value || "tcp";
+    var ossecPath = "C:\\Program Files (x86)\\ossec-agent\\ossec.conf";
+    var wazuhPatch = "Set-Content -Path '" + ossecPath + "' -Value ((Get-Content '" + ossecPath + "' -Raw) -replace '<address>[^<]*</address>', '<address>" + ip + "</address>' -replace '<port>[0-9]*</port>', '<port>" + port + "</port>' -replace '<protocol>[^<]*</protocol>', '<protocol>" + proto2 + "</protocol>')\n" +
+      "Restart-Service WazuhSvc -ErrorAction SilentlyContinue\n";
+    return "$ErrorActionPreference = 'Stop'\n" +
+      "if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Run PowerShell as Administrator'; exit 1 }\n" +
+      "curl.exe -sk -o .\\" + p.file + " '" + url + "'\n" +
+      "$env:WAZUH_MANAGER = '" + ip + "'\n" +
+      "$env:WAZUH_MANAGER_PORT = '" + port + "'\n" +
+      "$env:WAZUH_PROTOCOL = '" + proto2 + "'\n" +
+      "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S' -Wait\n" +
+      wazuhPatch +
+      credPatch +
+      "Get-Service WazuhSvc, metricbeat -ErrorAction SilentlyContinue";
+  }
+
+  // ---- Standalone Metricbeat (performance agent) ----
+  var mbPath = "C:\\Program Files\\metricbeat-oss\\metricbeat.yml";
+  var mbCredPatch = osPass ? "Set-Content -Path '" + mbPath + "' -Value ((Get-Content '" + mbPath + "' -Raw) " + urlRepl + " -replace 'username: \".*\"', 'username: \"" + osUser + "\"' -replace 'password: \".*\"', 'password: \"" + osPass + "\"' -replace 'index: \"[^\"]*\"', 'index: \"" + mbIndex + "-%{+yyyy.MM.dd}\"')\nRestart-Service metricbeat -ErrorAction SilentlyContinue\n" : "";
+
+  // ---- Linux Metricbeat (deb/rpm, config at /etc/metricbeat) ----
+  if (p.install === "metricbeat-linux") {
+    var linuxPatch = osPass ? "sudo sed -i 's|hosts: \\[[^]]*\\]|hosts: [\"" + osUrl + "\"]|; s|username: \".*\"|username: \"" + osUser + "\"|; s|password: \".*\"|password: \"" + osPass + "\"|; s|index: \"[^\"]*\"|index: \"" + mbIndex + "-%{+yyyy.MM.dd}\"|' /etc/metricbeat/metricbeat.yml\nsudo systemctl restart unishield-metric-agent\n" : "sudo systemctl restart unishield-metric-agent\n";
+    if (p.install === "metricbeat-linux" && p.id === "metricbeat-deb") {
+      return "curl -sk -o " + p.file + " '" + url + "' && sudo dpkg -i " + p.file + "\n" + linuxPatch + "systemctl status unishield-metric-agent";
+    }
+    if (p.install === "metricbeat-linux" && p.id === "metricbeat-rpm") {
+      return "curl -sk -o " + p.file + " '" + url + "' && sudo rpm -ihv " + p.file + "\n" + linuxPatch + "systemctl status unishield-metric-agent";
+    }
+  }
+
+  return "$ErrorActionPreference = 'Stop'\n" +
+    "if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Run PowerShell as Administrator'; exit 1 }\n" +
+    "curl.exe -sk -o .\\" + p.file + " '" + url + "'\n" +
+    "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S' -Wait\n" +
+    mbCredPatch +
+    "Get-Service metricbeat";
+}
+
+function renderAll() {
+  document.querySelectorAll(".os-card").forEach(function(el, i){ el.classList.toggle("selected", PACKAGES[i].id === selectedId); });
+  // Show/hide environment fields based on package type
+  var ptype = getPkg().install;
+  var isMb = (ptype === "metricbeat" || ptype === "metricbeat-linux");
+  var isCombined = (ptype === "msi");
+  document.querySelectorAll(".wazuh-opt").forEach(function(el){ el.style.display = (isMb) ? "none" : ""; });
+  document.querySelectorAll(".mb-opt").forEach(function(el){ el.style.display = (isMb || isCombined) ? "" : "none"; });
+  var cmd = buildCommand();
+  document.getElementById("cmdOut").textContent = cmd;
+  var ip = document.getElementById("serverIp").value.trim();
+  var nb = document.getElementById("noteBox");
+  if (!ip) { nb.textContent = "Enter a server address to generate the install command."; return; }
+  var p = getPkg();
+  var msg = "The agent will auto-enroll to " + ip + " (no authentication key needed).";
+  if (p.install === "metricbeat" || p.install === "metricbeat-linux") {
+    msg = "The Metricbeat agent will collect system performance metrics and send them to the indexer at " + ip + ".";
+    var osu = document.getElementById("osUser").value.trim();
+    if (osu) msg += " OpenSearch user: " + osu + ".";
+  } else if (p.install === "msi") {
+    var pt2 = document.getElementById("managerPort").value.trim() || "1514";
+    msg += " Reporting on port " + pt2 + ".";
+    msg += " The Windows installer also offers the Metric Agent component (use the OpenSearch fields above to set its credentials).";
+  } else {
+    var pt = document.getElementById("managerPort").value.trim() || "1514";
+    var en = document.getElementById("enrollPort").value.trim() || "1515";
+    msg += " Reporting on port " + pt + " / enrollment " + en + ".";
+  }
+  if (p.base === MY_BASE) msg += " Package from Unishield 360 server.";
+  else msg += " Package from Wazuh official repository (prebuilt).";
+  var an = document.getElementById("agentName").value.trim();
+  if (an) msg += " Agent name: " + an + ".";
+  var grp = Object.keys(selectedGroups);
+  if (grp.length) msg += " Groups: " + grp.join(", ") + ".";
+  nb.textContent = msg;
+}
+
+// Generate a pre-configured install script (.bat) with the current UI values baked in.
+// Copy this to any machine, run as Administrator -> installs + auto-starts both agents.
+// Generate a REAL pre-configured .exe for the current UI values by calling the
+// server build API. The exe has the manager IP + OpenSearch creds baked in.
+function generateDownloadScript() {
+  var ip = document.getElementById("serverIp").value.trim();
+  if (!ip) { alert("Enter a server address first"); return false; }
+  var port = document.getElementById("managerPort").value.trim() || "1514";
+  var proto = document.getElementById("protocol").value || "tcp";
+  var osUser = document.getElementById("osUser").value.trim() || "admin";
+  var osPass = document.getElementById("osPass").value.trim();
+  var osUrl = document.getElementById("osUrl").value.trim() || "https://100.110.74.122:9200";
+  var mbIndex = document.getElementById("mbIndex").value.trim() || "metricbeat-7.10.2";
+
+  var btn = document.getElementById("downloadBtn");
+  btn.textContent = "Building your agent... (about 30s)";
+  btn.style.opacity = "0.6";
+
+  var api = ORIGIN + "/api/agent-builder/build-agent";
+  fetch(api, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ip: ip, port: port, protocol: proto,
+      osuser: osUser, ospass: osPass, osurl: osUrl, mbindex: mbIndex
+    })
+  }).then(function(res){ return res.json(); }).then(function(data){
+    btn.textContent = "Download pre-configured installer";
+    btn.style.opacity = "1";
+    if (data && data.status === "ok") {
+      // Download the freshly built exe
+      var dl = document.createElement("a");
+      dl.href = data.url;
+      dl.download = data.file;
+      document.body.appendChild(dl);
+      dl.click();
+      document.body.removeChild(dl);
+      var nb = document.getElementById("noteBox");
+      if (nb) nb.textContent = "Built " + data.file + " with manager " + ip + " baked in. Run it as Administrator on the target machine.";
+    } else {
+      alert("Build failed: " + (data && data.msg ? data.msg : "unknown error"));
+    }
+  }).catch(function(err){
+    btn.textContent = "Download pre-configured installer";
+    btn.style.opacity = "1";
+    alert("Could not reach build service: " + err);
+  });
+  return false;
+}
+
+document.getElementById("serverIp").addEventListener("input", renderAll);
+document.getElementById("agentName").addEventListener("input", renderAll);
+document.getElementById("managerPort").addEventListener("input", renderAll);
+document.getElementById("protocol").addEventListener("change", renderAll);
+document.getElementById("enrollPort").addEventListener("input", renderAll);
+document.getElementById("osUser").addEventListener("input", renderAll);
+document.getElementById("osPass").addEventListener("input", renderAll);
+document.getElementById("osUrl").addEventListener("input", renderAll);
+document.getElementById("mbIndex").addEventListener("input", renderAll);
+
+document.getElementById("copyBtn").onclick = function(){
+  var text = document.getElementById("cmdOut").textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function(){
+    var b = document.getElementById("copyBtn"); b.textContent = "Copied!"; b.classList.add("copied");
+    setTimeout(function(){ b.textContent = "Copy"; b.classList.remove("copied"); }, 1500);
+  }).catch(function(){
+    var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); document.body.removeChild(ta);
+  });
+};
+
+renderAll();
+</script>
+</body>
+</html>
