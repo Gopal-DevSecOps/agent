@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Deploy Agent · Unishield 360</title>
+<script src="env.config.js"></script>
 <style>
   :root {
     --bg: #10141a;
@@ -558,6 +559,27 @@ document.getElementById("copyBtn").onclick = function(){
     document.execCommand("copy"); document.body.removeChild(ta);
   });
 };
+
+// Prefill the form from env.config.js (generated from .env by generate-env-config.js).
+// Fields stay editable; if the file is missing, manual/default behaviour is unchanged.
+(function applyEnvConfig(){
+  var E = window.UNISHIELD_ENV;
+  if (!E) return;
+  function setVal(id, v){
+    if (v === undefined || v === null || v === "") return;
+    var el = document.getElementById(id);
+    if (el) el.value = v;
+  }
+  setVal("serverIp", E.MANAGER_HOST);
+  setVal("managerPort", E.MANAGER_PORT);
+  setVal("enrollPort", E.ENROLL_PORT);
+  if (E.PROTOCOL) { var pr = document.getElementById("protocol"); if (pr) pr.value = E.PROTOCOL; }
+  setVal("osUrl", E.OS_URL);
+  setVal("osUser", E.OS_USER);
+  setVal("osPass", E.OS_PASS);
+  if (E.MB_INDEX) { setVal("mbIndex", E.MB_INDEX); mbIndexUserEdited = true; }
+  setVal("agentName", E.AGENT_NAME);
+})();
 
 renderAll();
 </script>

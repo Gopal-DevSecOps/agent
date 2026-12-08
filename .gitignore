@@ -2,6 +2,8 @@
 /api
 *.secret
 .env
+env.config.js
+!env.config.js.example
 
 # large binary installers / artifacts (not source — hosted separately)
 *.exe
