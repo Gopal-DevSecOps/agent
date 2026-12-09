@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 /*
- * UniShield 360 - pre-configured .exe builder
- * -------------------------------------------
- * The deploy page POSTs the already-generated PowerShell install script to
- * this service; the service wraps it in a small self-extracting NSIS .exe
- * (runs as Administrator, executes the embedded install.ps1, then removes
- * itself). No secrets are needed here, the browser sends the final script.
+ * UniShield 360 - self-contained pre-configured .exe builder
+ * ----------------------------------------------------------
+ * The deploy page POSTs the already-generated PowerShell install script plus
+ * the target package filename. This service compiles a single NSIS .exe that
+ * contains BOTH:
+ *   - the real installer binary (e.g. unishield-agent-4.14.7.exe)
+ *   - the install.ps1 with all UI settings (manager, ports, protocol, agent
+ *     name, groups, Logstash output) already baked in
+ *
+ * When run as Administrator on the target, the .exe extracts both files,
+ * applies the installer silently with the baked settings, patches ossec.conf
+ * and metricbeat.yml, and restarts the services. Nothing is downloaded at
+ * install time (fully offline).
  *
  * Requirements:
  *   - Node.js >= 14
@@ -13,18 +20,11 @@
  *                                   Windows: install NSIS and add to PATH
  *
  * Run:
- *   node build-exe-server.js          (listens on 0.0.0.0:8097)
- *   PORT=8097 node build-exe-server.js
- *
- * nginx (same origin as the deploy page) - proxy the API:
- *   location /api/build-exe {
- *       proxy_pass http://127.0.0.1:8097;
- *       proxy_read_timeout 180s;
- *       client_max_body_size 512k;
- *   }
+ *   node build-exe-server.js                 (listens on 0.0.0.0:8097)
+ *   PORT=8097 DOWNLOADS_DIR=/path node build-exe-server.js
  *
  * Endpoint:
- *   POST /api/build-exe   { "script": "<powershell>", "name": "setup.exe" }
+ *   POST /api/build-exe   { "script": "...", "name": "setup.exe", "package": "unishield-agent-4.14.7.exe" }
  *   GET  /health          -> { ok, makensis }
  */
 
@@ -39,7 +39,8 @@ const { spawnSync, execFile } = require("child_process");
 const PORT = parseInt(process.env.PORT, 10) || 8097;
 const HOST = process.env.HOST || "0.0.0.0";
 const MAX_BODY = 512 * 1024;
-const BUILD_TIMEOUT_MS = 120000;
+const BUILD_TIMEOUT_MS = 180000;
+const DOWNLOADS_DIR = process.env.DOWNLOADS_DIR || path.join(__dirname, "downloads");
 
 function findMakensis() {
   const candidates = [
@@ -66,6 +67,17 @@ function safeName(name) {
   return /\.exe$/i.test(base) ? base : base + ".exe";
 }
 
+// Only allow a plain Windows installer filename that exists in DOWNLOADS_DIR.
+function resolvePackage(pkg) {
+  if (typeof pkg !== "string" || !pkg.trim()) return null;
+  const base = path.basename(pkg.trim());
+  if (!/^[A-Za-z0-9._+-]+\.(exe|msi)$/i.test(base)) return null;
+  const full = path.join(DOWNLOADS_DIR, base);
+  if (full !== path.join(DOWNLOADS_DIR, path.basename(full))) return null;
+  if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return null;
+  return { name: base, path: full };
+}
+
 function send(res, code, body, headers) {
   res.writeHead(code, Object.assign({ "Content-Type": "text/plain; charset=utf-8" }, headers || {}));
   res.end(body);
@@ -83,24 +95,40 @@ function readBody(req, cb) {
   req.on("error", cb);
 }
 
-function buildNsi(dir, scriptPath, outPath) {
-  // Forward slashes keep makensis happy on both Linux and Windows.
+// Turn the browser script into a self-contained one: run from the extraction
+// dir ($PSScriptRoot) and drop the runtime download line, because the installer
+// is already embedded and extracted next to the script.
+function bundleScript(script) {
+  const cleaned = script.replace(/^curl\.exe[^\r\n]*$/gm, "# installer provided by the bundle (no download needed)");
+  return "Set-Location -LiteralPath $PSScriptRoot\r\n" + cleaned;
+}
+
+function buildNsi(outPath, scriptPath, pkg) {
   const sp = scriptPath.replace(/\\/g, "/");
   const op = outPath.replace(/\\/g, "/");
-  return [
+  const lines = [
     "SetCompressor /SOLID lzma",
     "RequestExecutionLevel admin",
     "SilentInstall silent",
     'OutFile "' + op + '"',
     "Section",
-    '  SetOutPath "$TEMP\\u360setup"',
-    '  File /oname=u360install.ps1 "' + sp + '"',
-    '  ExecWait \'powershell -NoProfile -ExecutionPolicy Bypass -File "$TEMP\\u360setup\\u360install.ps1"\'',
-    '  SetOutPath "$TEMP"',
-    '  RMDir /r "$TEMP\\u360setup"',
-    "SectionEnd",
-    ""
-  ].join("\r\n");
+    '  SetOutPath "$TEMP\\u360setup"'
+  ];
+  if (pkg) {
+    const pp = pkg.path.replace(/\\/g, "/");
+    lines.push('  File /oname=' + pkg.name + ' "' + pp + '"');
+  }
+  lines.push('  File /oname=u360install.ps1 "' + sp + '"');
+  lines.push('  ExecWait \'powershell -NoProfile -ExecutionPolicy Bypass -File "$TEMP\\u360setup\\u360install.ps1"\'');
+  lines.push('  SetOutPath "$TEMP"');
+  lines.push('  RMDir /r "$TEMP\\u360setup"');
+  lines.push("SectionEnd");
+  lines.push("");
+  return lines.join("\r\n");
+}
+
+function cleanup(dir) {
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
 }
 
 function handleBuild(req, res) {
@@ -119,6 +147,11 @@ function handleBuild(req, res) {
       return send(res, 400, "unexpected script content");
     }
 
+    const pkg = resolvePackage(payload.package);
+    if (!pkg) {
+      return send(res, 400, "unknown or missing package (not found in downloads)");
+    }
+
     const outName = safeName(payload.name);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "u360-build-"));
     const scriptPath = path.join(dir, "u360install.ps1");
@@ -127,8 +160,8 @@ function handleBuild(req, res) {
 
     try {
       // BOM so Windows PowerShell 5.1 reliably reads it as UTF-8.
-      fs.writeFileSync(scriptPath, "\uFEFF" + script, "utf8");
-      fs.writeFileSync(nsiPath, buildNsi(dir, scriptPath, outPath), "utf8");
+      fs.writeFileSync(scriptPath, "\uFEFF" + bundleScript(script), "utf8");
+      fs.writeFileSync(nsiPath, buildNsi(outPath, scriptPath, pkg), "utf8");
     } catch (e) {
       cleanup(dir);
       return send(res, 500, "write failed: " + e.message);
@@ -154,14 +187,10 @@ function handleBuild(req, res) {
   });
 }
 
-function cleanup(dir) {
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
-}
-
 const server = http.createServer(function (req, res) {
   const url = (req.url || "").split("?")[0];
   if (req.method === "GET" && (url === "/health" || url === "/api/build-exe/health")) {
-    return send(res, 200, JSON.stringify({ ok: true, makensis: MAKENSIS || null }));
+    return send(res, 200, JSON.stringify({ ok: true, makensis: MAKENSIS || null, downloads: DOWNLOADS_DIR }));
   }
   if (req.method === "POST" && (url === "/api/build-exe" || url === "/build-exe")) {
     return handleBuild(req, res);
@@ -172,4 +201,5 @@ const server = http.createServer(function (req, res) {
 server.listen(PORT, HOST, function () {
   console.log("UniShield 360 build-exe server listening on http://" + HOST + ":" + PORT);
   console.log("makensis: " + (MAKENSIS || "NOT FOUND (install NSIS: apt-get install -y nsis)"));
+  console.log("downloads: " + DOWNLOADS_DIR);
 });

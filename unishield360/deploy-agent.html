@@ -176,6 +176,7 @@
   </div>
 
   <div id="noteBox" class="note-box"></div>
+  <a class="btn-download" id="downloadBtn" href="#" onclick="return buildPreconfiguredExe();" style="display:none">Download pre-configured .exe</a>
 </div>
 
 <script>
@@ -486,6 +487,10 @@ function renderAll() {
   document.querySelectorAll(".mb-opt").forEach(function(el){ el.style.display = (isMb || isCombined) ? "" : "none"; });
   // OpenSearch/indexer fields are never used: metricbeat reports to Logstash.
   document.querySelectorAll(".os-opt").forEach(function(el){ el.style.display = "none"; });
+  // The pre-configured .exe installer is Windows-only (combined / metricbeat-win).
+  var isWin = (ptype === "msi" || ptype === "metricbeat");
+  var btnEl = document.getElementById("downloadBtn");
+  if (btnEl) btnEl.style.display = isWin ? "" : "none";
   // Keep the Logstash endpoint in sync with the Server address unless the user
   // typed an explicit override.
   if (!lsHostUserEdited) {
@@ -518,19 +523,6 @@ function downloadInstaller() {
   return false;
 }
 
-// Trigger a browser download of a text file (no server/API needed).
-function downloadBlob(filename, text) {
-  var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-  var url = URL.createObjectURL(blob);
-  var a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
-}
-
 function downloadBlobFile(filename, blob) {
   var url = URL.createObjectURL(blob);
   var a = document.createElement("a");
@@ -542,24 +534,32 @@ function downloadBlobFile(filename, blob) {
   setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
 }
 
-// Ask the build server to wrap the generated PowerShell into a real .exe.
-// If the server is not available (static hosting), fall back to the .ps1.
+// Ask the build server to produce a self-contained, pre-configured .exe that
+// has the installer AND the current UI configuration (manager, ports, protocol,
+// agent name, groups, Logstash output) baked in. Only an .exe is downloaded —
+// there is no script fallback.
 function buildPreconfiguredExe() {
   var ip = document.getElementById("serverIp").value.trim();
   if (!ip) { alert("Enter a server address first"); return false; }
   var p = getPkg();
+  if (!(p.install === "msi" || p.install === "metricbeat")) {
+    alert("The pre-configured .exe installer is available for Windows packages only.");
+    return false;
+  }
+
   var script = buildCommand();
-  var name = "unishield-setup-" + p.id + ".exe";
+  var safeIp = ip.replace(/[^A-Za-z0-9._-]/g, "_");
+  var name = "unishield-setup-" + p.id + "-" + safeIp + ".exe";
   var nb = document.getElementById("noteBox");
   var btn = document.getElementById("downloadBtn");
   var old = btn ? btn.textContent : "";
   if (btn) btn.textContent = "Building .exe ...";
-  if (nb) nb.textContent = "Building a pre-configured .exe on the server ...";
+  if (nb) { nb.style.display = ""; nb.textContent = "Building a self-contained pre-configured .exe on the server ... this may take up to a minute."; }
 
-  fetch("api/build-exe", {
+  fetch("/api/build-exe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ script: script, name: name })
+    body: JSON.stringify({ script: script, name: name, package: p.file })
   }).then(function(res){
     if (!res.ok) {
       return res.text().then(function(t){ throw new Error(t || ("HTTP " + res.status)); });
@@ -568,50 +568,11 @@ function buildPreconfiguredExe() {
   }).then(function(blob){
     downloadBlobFile(name, blob);
     if (btn) btn.textContent = old;
-    if (nb) nb.textContent = "Downloaded " + name + ". Run it as Administrator on the target Windows machine.";
+    if (nb) nb.textContent = "Downloaded " + name + ". Run it as Administrator on the target Windows machine — the installer and all settings are already baked in.";
   }).catch(function(e){
     if (btn) btn.textContent = old;
-    if (nb) nb.textContent = "Exe build server unavailable (" + e.message + "). Downloading the .ps1 setup script instead.";
-    generateDownloadScript();
+    if (nb) nb.textContent = "Exe build failed (" + e.message + "). No installer was downloaded — please contact the administrator.";
   });
-  return false;
-}
-
-// Download a ready-to-run install script (.ps1 for Windows, .sh for Linux) with
-// the current UI values baked in. This is generated fully client-side, so it
-// does NOT depend on any build API being reachable.
-function generateDownloadScript() {
-  var ip = document.getElementById("serverIp").value.trim();
-  if (!ip) { alert("Enter a server address first"); return false; }
-
-  var p = getPkg();
-  var cmd = buildCommand();
-  var isWin = (p.shell === "powershell");
-  var ext = isWin ? ".ps1" : ".sh";
-  var fname = "unishield-install-" + p.id + ext;
-
-  var header;
-  if (isWin) {
-    header = "# Unishield 360 installer for " + p.os + "\n" +
-             "# Run as Administrator:  powershell -ExecutionPolicy Bypass -File .\\" + fname + "\n" +
-             "# If it is blocked (downloaded from web):  Unblock-File .\\" + fname + "\n" +
-             "# (or right-click this file > Run with PowerShell)\n\n";
-  } else {
-    header = "#!/usr/bin/env bash\n" +
-             "# Unishield 360 installer for " + p.os + "\n" +
-             "# Run with:  sudo bash " + fname + "\n\n";
-  }
-
-  downloadBlob(fname, header + cmd + "\n");
-
-  var btn = document.getElementById("downloadBtn");
-  var old = btn.textContent;
-  btn.textContent = "Downloaded " + fname;
-  setTimeout(function(){ btn.textContent = old; }, 2500);
-
-  var nb = document.getElementById("noteBox");
-  if (nb) nb.textContent = "Downloaded " + fname + ". Run it on the target " +
-    (isWin ? "Windows machine as Administrator." : "Linux machine with sudo.");
   return false;
 }
 
