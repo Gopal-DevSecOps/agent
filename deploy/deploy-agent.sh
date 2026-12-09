@@ -58,14 +58,26 @@ fi
 cd "$APP_DIR"
 
 # 2) env sync -> unishield360/.env, then regenerate env.config.js
+# Accept the canonical source, or fall back to any .env already created.
+ENV_CANDIDATE=""
 if [ -f "$ENV_SRC" ]; then
+  ENV_CANDIDATE="$ENV_SRC"
+elif [ -f "$BASE_DIR/.env" ]; then
+  ENV_CANDIDATE="$BASE_DIR/.env"
+elif [ -f "$APP_DIR/unishield360/.env" ]; then
+  ENV_CANDIDATE=""            # already in place, nothing to copy
+else
+  die "env nahi mila. $ENV_SRC banao ya $APP_DIR/unishield360/.env manually rakho"
+fi
+
+if [ -n "$ENV_CANDIDATE" ]; then
   if [ -f unishield360/.env ]; then
     cp -p unishield360/.env "$BASE_DIR/.env.agent.bak-$(date +%Y%m%d-%H%M%S)" || true
   fi
-  cp -p "$ENV_SRC" unishield360/.env
-  log "unishield360/.env <- $ENV_SRC"
-elif [ ! -f unishield360/.env ]; then
-  die "env nahi mila. $ENV_SRC banao ya $APP_DIR/unishield360/.env manually rakho"
+  cp -p "$ENV_CANDIDATE" unishield360/.env
+  log "unishield360/.env <- $ENV_CANDIDATE"
+else
+  log "unishield360/.env already present — sync skip"
 fi
 log "[3/6] regenerate env.config.js"
 node unishield360/generate-env-config.js
@@ -87,11 +99,14 @@ else
 fi
 pm2 save
 
-# 5) health
-log "[6/6] Health check http://127.0.0.1:$APP_PORT$HEALTH_PATH"
+# 5) health (server HTTPS bhi ho sakta hai — dono try karo)
+log "[6/6] Health check on port :$APP_PORT$HEALTH_PATH"
 OK=0
 for i in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1:${APP_PORT}${HEALTH_PATH}" >/dev/null 2>&1; then OK=1; log "Health OK"; break; fi
+  if curl -kfsS "https://127.0.0.1:${APP_PORT}${HEALTH_PATH}" >/dev/null 2>&1 \
+  || curl -kfsS "http://127.0.0.1:${APP_PORT}${HEALTH_PATH}" >/dev/null 2>&1; then
+    OK=1; log "Health OK"; break
+  fi
   sleep 2
 done
 [ "$OK" = "1" ] || die "Health check failed — 'pm2 logs $PM2_APP' dekho"
