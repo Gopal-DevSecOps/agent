@@ -1,74 +1,178 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Deploy Agent · Unishield 360</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23EF843C'/%3E%3Ctext x='16' y='23' font-family='Segoe UI,Arial,sans-serif' font-size='20' font-weight='700' fill='%23ffffff' text-anchor='middle'%3EU%3C/text%3E%3C/svg%3E">
 <script src="env.config.js"></script>
 <style>
+  /* ===== Unishield 360 design tokens (mirrors the main dashboard) ===== */
   :root {
-    --bg: #10141a;
-    --bg-card: #1b212b;
-    --bg-card-hover: #232b38;
-    --border: #2c3542;
-    --border-active: #f26722;
-    --text: #e8ecf1;
-    --text-muted: #8b96a5;
-    --brand: #f26722;
-    --brand-light: #ff8a4d;
-    --brand-bg: rgba(242,103,34,0.12);
-    --code-bg: #0a0d12;
-    --green: #2ecc71;
-    --step-bg: #2c3542;
+    color-scheme: light;
+    --color-bg: #f8f9fc;
+    --color-surface: #ffffff;
+    --color-surface-raised: #f0f2f4;
+    --color-surface-sunken: #f3f4f6;
+    --color-navbar: #ffffff;
+    --color-input: #ffffff;
+    --color-border: #e5e7eb;
+    --color-border-subtle: #e8eaed;
+    --color-text: #1f2328;
+    --color-text-muted: #5f6368;
+    --color-accent: #EF843C;
+    --color-accent-hover: #E8681A;
+    --color-critical: #D32F2F;
+    --color-high: #E75D0F;
+    --color-medium: #FBA609;
+    --color-low: #28af59;
+    --color-info: #2563eb;
+    --accent-rgb: 239 132 60;
+    --radius: 0px;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06);
+    --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'Inter', system-ui, -apple-system, 'Segoe UI', monospace;
+    /* legacy aliases used across the page */
+    --bg: var(--color-bg);
+    --bg-card: var(--color-surface);
+    --bg-card-hover: var(--color-surface-raised);
+    --border: var(--color-border);
+    --border-active: var(--color-accent);
+    --text: var(--color-text);
+    --text-muted: var(--color-text-muted);
+    --brand: var(--color-accent);
+    --brand-light: var(--color-accent-hover);
+    --brand-bg: rgb(var(--accent-rgb) / 0.12);
+    --code-bg: var(--color-bg);
+    --green: var(--color-low);
+    --step-bg: var(--color-surface-raised);
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --color-bg: #181818;
+    --color-surface: #1F1F1F;
+    --color-surface-raised: #313131;
+    --color-surface-sunken: #2a2d2e;
+    --color-navbar: #1F1F1F;
+    --color-input: #313131;
+    --color-border: #2b2b2b;
+    --color-border-subtle: #2d2d2d;
+    --color-text: #f0f6fc;
+    --color-text-muted: #8b949e;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
-  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 28px; border-bottom: 1px solid var(--border); background: var(--bg-card); }
-  .topbar .logo { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; }
-  .topbar .logo .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); }
-  .topbar .right { display: flex; gap: 16px; align-items: center; color: var(--text-muted); font-size: 13px; }
-  .wrap { max-width: 960px; margin: 0 auto; padding: 28px 20px 60px; }
-  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
-  .subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }
-  .step-head { display: flex; align-items: center; gap: 12px; margin: 28px 0 14px; }
-  .step-badge { width: 28px; height: 28px; border-radius: 50%; background: var(--step-bg); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: var(--text); border: 1px solid var(--border); }
-  .step-badge.active { background: var(--brand); border-color: var(--brand); }
-  .step-title { font-size: 16px; font-weight: 600; }
-  .step-desc { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
-  .os-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-  .os-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; cursor: pointer; transition: all .15s; }
-  .os-card:hover { background: var(--bg-card-hover); border-color: var(--brand); }
-  .os-card.selected { background: var(--brand-bg); border-color: var(--brand); }
-  .os-badge { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; font-weight: 700; font-size: 16px; margin-bottom: 10px; color: #fff; }
-  .os-badge.linux { background: #f7931e; }
-  .os-badge.debian { background: #c11f2f; }
-  .os-badge.windows { background: #2b579a; }
+  body {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    background: var(--color-bg);
+    color: var(--color-text);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 44px; padding: 0 20px;
+    background: var(--color-navbar);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .topbar .logo { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 700; }
+  .topbar .logo .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--color-accent); }
+  .topbar .right { display: flex; gap: 8px; align-items: center; color: var(--color-text-muted); font-size: 12px; }
+  .topbar .right .nav-label { padding: 4px 8px; }
+  .theme-toggle {
+    background: var(--color-surface); color: var(--color-text-muted);
+    border: 1px solid var(--color-border); border-radius: var(--radius-md);
+    padding: 5px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+    transition: color .15s, border-color .15s;
+  }
+  .theme-toggle:hover { color: var(--color-text); border-color: var(--color-accent); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 18px; font-weight: 700; margin-bottom: 4px; letter-spacing: -0.01em; }
+  .subtitle { color: var(--color-text-muted); font-size: 13px; margin-bottom: 24px; }
+  .step-head { display: flex; align-items: center; gap: 12px; margin: 26px 0 14px; }
+  .step-badge {
+    width: 26px; height: 26px; border-radius: 50%; flex: none;
+    background: var(--color-surface-raised); color: var(--color-text);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; border: 1px solid var(--color-border);
+  }
+  .step-badge.active { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
+  .step-title { font-size: 15px; font-weight: 600; }
+  .step-desc { color: var(--color-text-muted); font-size: 12px; margin-top: 2px; }
+  .os-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .os-card {
+    background: var(--color-surface); border: 1px solid var(--color-border);
+    border-radius: var(--radius); padding: 14px; cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .os-card:hover { background: var(--color-surface-raised); border-color: var(--color-accent); }
+  .os-card.selected { background: rgb(var(--accent-rgb) / 0.10); border-color: var(--color-accent); }
+  .os-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 42px; height: 42px; border-radius: var(--radius-md);
+    font-weight: 700; font-size: 16px; margin-bottom: 10px; color: #fff;
+  }
+  .os-badge.linux { background: #f59e0b; }
+  .os-badge.debian { background: var(--color-critical); }
+  .os-badge.windows { background: var(--color-info); }
   .os-badge.macos { background: #6e6e6e; }
-  .os-card .os-name { font-size: 14px; font-weight: 600; }
-  .os-card .os-arch { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
-  .os-card .os-file { color: var(--text-muted); font-size: 11px; margin-top: 6px; word-break: break-all; }
+  .os-card .os-name { font-size: 13px; font-weight: 600; }
+  .os-card .os-arch { color: var(--color-text-muted); font-size: 12px; margin-top: 2px; }
+  .os-card .os-file { color: var(--color-text-muted); font-size: 11px; margin-top: 6px; word-break: break-all; }
   .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
-  .field .hint { color: var(--text-muted); font-size: 12px; margin-bottom: 6px; }
-  .field input { width: 100%; padding: 11px 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; }
-  .field input:focus { outline: 2px solid var(--brand); border-color: transparent; }
-  .field select { width: 100%; padding: 11px 12px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; }
-  .field select:focus { outline: 2px solid var(--brand); border-color: transparent; }
+  .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  .field .hint { color: var(--color-text-muted); font-size: 11px; margin-bottom: 6px; }
+  .field input, .field select {
+    width: 100%; padding: 8px 10px; min-height: 34px;
+    background: var(--color-input); border: 1px solid var(--color-border);
+    border-radius: var(--radius-md); color: var(--color-text);
+    font-size: 13px; font-family: inherit; transition: border-color .15s, box-shadow .15s;
+  }
+  .field input:focus, .field select:focus {
+    outline: none; border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.25);
+  }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { padding: 7px 14px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; font-size: 13px; cursor: pointer; transition: all .15s; }
-  .chip:hover { border-color: var(--brand); }
-  .chip.selected { background: var(--brand-bg); border-color: var(--brand); color: var(--brand-light); }
-  .cmd-box { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-  .cmd-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--bg-card); border-bottom: 1px solid var(--border); }
-  .cmd-head .label { font-size: 12px; color: var(--text-muted); }
-  .cmd-head .copy { background: var(--brand); color: #fff; border: none; border-radius: 5px; padding: 6px 14px; font-size: 12px; cursor: pointer; font-weight: 600; }
-  .cmd-head .copy:hover { background: var(--brand-light); }
-  .cmd-head .copy.copied { background: var(--green); }
-  .cmd-body { padding: 16px; overflow-x: auto; }
-  .cmd-body pre { font-family: "Cascadia Code", Consolas, "Courier New", monospace; font-size: 13px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; color: #d6deeb; }
-  .note-box { background: var(--brand-bg); border: 1px solid var(--border-active); border-radius: 8px; padding: 12px 16px; font-size: 13px; margin-top: 14px; color: #ffd9c4; }
-  .btn-download { display: inline-flex; align-items: center; gap: 8px; background: var(--brand); color: #fff; border: none; border-radius: 6px; padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none; margin-top: 16px; }
-  .btn-download:hover { background: var(--brand-light); }
+  .chip {
+    padding: 6px 14px; background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: 9999px;
+    font-size: 12px; cursor: pointer; transition: background .15s, border-color .15s, color .15s;
+  }
+  .chip:hover { border-color: var(--color-accent); }
+  .chip.selected { background: rgb(var(--accent-rgb) / 0.12); border-color: var(--color-accent); color: var(--color-accent); }
+  .cmd-box { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
+  .cmd-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+  .cmd-head .label { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); font-weight: 600; }
+  .cmd-head .copy {
+    background: var(--color-accent); color: #fff; border: none;
+    border-radius: var(--radius-md); padding: 5px 14px;
+    font-size: 12px; cursor: pointer; font-weight: 600; font-family: inherit;
+    transition: background .15s;
+  }
+  .cmd-head .copy:hover { background: var(--color-accent-hover); }
+  .cmd-head .copy.copied { background: var(--color-low); }
+  .cmd-body { padding: 14px 16px; overflow-x: auto; }
+  .cmd-body pre {
+    font-family: var(--font-mono); font-size: 12px; line-height: 1.7;
+    white-space: pre-wrap; word-break: break-all; color: var(--color-text);
+  }
+  .note-box {
+    background: rgb(var(--accent-rgb) / 0.12); border: 1px solid rgb(var(--accent-rgb) / 0.30);
+    border-radius: var(--radius-md); padding: 10px 14px; font-size: 12px;
+    margin-top: 14px; color: var(--color-text);
+  }
+  .btn-download {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--color-accent); color: #fff; border: none;
+    border-radius: var(--radius-md); padding: 9px 18px;
+    font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none;
+    margin-top: 16px; transition: background .15s;
+  }
+  .btn-download:hover { background: var(--color-accent-hover); }
   @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -76,7 +180,7 @@
 
 <div class="topbar">
   <div class="logo"><span class="dot"></span>Unishield 360</div>
-  <div class="right"><span>Agents</span><span>Deploy</span></div>
+  <div class="right"><span class="nav-label">Agents</span><span class="nav-label">Deploy</span><button class="theme-toggle" id="themeToggle" type="button">🌙 Theme</button></div>
 </div>
 
 <div class="wrap">
@@ -571,7 +675,13 @@ function buildPreconfiguredExe() {
     if (nb) nb.textContent = "Downloaded " + name + ". Run it as Administrator on the target Windows machine — the installer and all settings are already baked in.";
   }).catch(function(e){
     if (btn) btn.textContent = old;
-    if (nb) nb.textContent = "Exe build failed (" + e.message + "). No installer was downloaded — please contact the administrator.";
+    var msg = e && e.message ? e.message : String(e);
+    if (/40[45]/.test(msg)) {
+      msg = "Build endpoint not reachable (HTTP " + (msg.match(/40[45]/) || [])[0] + "). " +
+            "This page must be served by the portal server (run 'npm start' and open http://<server>:3096/deploy-agent.html); " +
+            "a plain static file server cannot build the .exe.";
+    }
+    if (nb) { nb.style.display = ""; nb.textContent = "Exe build failed — " + msg + " No installer was downloaded."; }
   });
   return false;
 }
@@ -615,6 +725,29 @@ document.getElementById("copyBtn").onclick = function(){
   if (E.MB_INDEX) { setVal("mbIndex", E.MB_INDEX); mbIndexUserEdited = true; }
   if (E.LS_HOST) { setVal("lsHost", E.LS_HOST); lsHostUserEdited = true; }
   setVal("agentName", E.AGENT_NAME);
+})();
+
+// Theme toggle (matches the dashboard's light/dark tokens). Default: dark.
+(function themeInit(){
+  var root = document.documentElement;
+  var saved = null;
+  try { saved = localStorage.getItem("u360-theme"); } catch(_) {}
+  if (saved === "light" || saved === "dark") root.setAttribute("data-theme", saved);
+
+  var btn = document.getElementById("themeToggle");
+  function paint(){
+    if (!btn) return;
+    var dark = root.getAttribute("data-theme") === "dark";
+    btn.textContent = dark ? "🌙 Theme" : "☀️ Theme";
+  }
+  if (btn) btn.addEventListener("click", function(){
+    var dark = root.getAttribute("data-theme") === "dark";
+    var next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("u360-theme", next); } catch(_) {}
+    paint();
+  });
+  paint();
 })();
 
 renderAll();

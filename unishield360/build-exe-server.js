@@ -39,8 +39,11 @@ const { spawnSync, execFile } = require("child_process");
 const PORT = parseInt(process.env.PORT, 10) || 8097;
 const HOST = process.env.HOST || "0.0.0.0";
 const MAX_BODY = 512 * 1024;
-const BUILD_TIMEOUT_MS = 180000;
+const BUILD_TIMEOUT_MS = 300000;
 const DOWNLOADS_DIR = process.env.DOWNLOADS_DIR || path.join(__dirname, "downloads");
+
+// Only one makensis build at a time (large installers can be memory heavy).
+let BUILDING = false;
 
 function findMakensis() {
   const candidates = [
@@ -95,21 +98,47 @@ function readBody(req, cb) {
   req.on("error", cb);
 }
 
-// Turn the browser script into a self-contained one: run from the extraction
-// dir ($PSScriptRoot) and drop the runtime download line, because the installer
-// is already embedded and extracted next to the script.
-function bundleScript(script) {
-  const cleaned = script.replace(/^curl\.exe[^\r\n]*$/gm, "# installer provided by the bundle (no download needed)");
-  return "Set-Location -LiteralPath $PSScriptRoot\r\n" + cleaned;
+// Turn the browser script into a self-contained one:
+//  - drop the runtime download line (installer comes from the bundle)
+//  - reference the embedded installer by absolute $PSScriptRoot path
+//  - log everything to ProgramData and surface failures via exit code
+function bundleScript(script, pkgName) {
+  let s = script.replace(/^curl\.exe[^\r\n]*$/gm, "# installer provided by the bundle (no download needed)");
+
+  if (pkgName) {
+    const esc = pkgName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp("\\.\\\\" + esc, "g");
+    s = s.replace(re, function () { return '"$PSScriptRoot\\' + pkgName + '"'; });
+  }
+
+  const pre = [
+    "$ErrorActionPreference = 'Stop'",
+    "$__u360Log = 'C:\\ProgramData\\Unishield360'",
+    "New-Item -ItemType Directory -Path $__u360Log -Force | Out-Null",
+    "try { Start-Transcript -Path (Join-Path $__u360Log 'install.log') -Append -Force | Out-Null } catch {}",
+    "trap { try { Stop-Transcript | Out-Null } catch {}; Write-Host ('ERROR: ' + $_); exit 1 }",
+    "Set-Location -LiteralPath $PSScriptRoot",
+    "if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '" + (pkgName || "installer.exe") + "'))) { Write-Host 'ERROR: embedded installer missing'; exit 1 }"
+  ].join("\r\n");
+
+  const post = "\r\ntry { Stop-Transcript | Out-Null } catch {}\r\n";
+  return pre + "\r\n" + s + post;
 }
 
 function buildNsi(outPath, scriptPath, pkg) {
   const sp = scriptPath.replace(/\\/g, "/");
   const op = outPath.replace(/\\/g, "/");
   const lines = [
-    "SetCompressor /SOLID lzma",
+    "SetCompressor zlib",
     "RequestExecutionLevel admin",
     "SilentInstall silent",
+    'VIProductVersion "4.14.7.0"',
+    'VIAddVersionKey "ProductName" "Unishield 360 Agent"',
+    'VIAddVersionKey "CompanyName" "Unishield 360"',
+    'VIAddVersionKey "FileDescription" "Unishield 360 pre-configured agent installer"',
+    'VIAddVersionKey "FileVersion" "4.14.7.0"',
+    'VIAddVersionKey "ProductVersion" "4.14.7.0"',
+    'VIAddVersionKey "LegalCopyright" "Unishield 360"',
     'OutFile "' + op + '"',
     "Section",
     '  SetOutPath "$TEMP\\u360setup"'
@@ -119,7 +148,10 @@ function buildNsi(outPath, scriptPath, pkg) {
     lines.push('  File /oname=' + pkg.name + ' "' + pp + '"');
   }
   lines.push('  File /oname=u360install.ps1 "' + sp + '"');
-  lines.push('  ExecWait \'powershell -NoProfile -ExecutionPolicy Bypass -File "$TEMP\\u360setup\\u360install.ps1"\'');
+  lines.push('  ExecWait \'powershell -NoProfile -ExecutionPolicy Bypass -File "$TEMP\\u360setup\\u360install.ps1"\' $0');
+  lines.push('  StrCmp $0 0 u360_ok');
+  lines.push('  MessageBox MB_ICONSTOP|MB_OK "Unishield 360 install failed (exit code $0).$\\r$\\nSee log: C:\\ProgramData\\Unishield360\\install.log"');
+  lines.push('u360_ok:');
   lines.push('  SetOutPath "$TEMP"');
   lines.push('  RMDir /r "$TEMP\\u360setup"');
   lines.push("SectionEnd");
@@ -134,6 +166,9 @@ function cleanup(dir) {
 function handleBuild(req, res) {
   if (!MAKENSIS) {
     return send(res, 503, "makensis not found on server. Install NSIS (apt-get install -y nsis) or set MAKENSIS.");
+  }
+  if (BUILDING) {
+    return send(res, 503, "busy: another exe build is in progress, please retry in a moment");
   }
   readBody(req, function (err, raw) {
     if (err) return send(res, 413, err.message);
@@ -160,29 +195,43 @@ function handleBuild(req, res) {
 
     try {
       // BOM so Windows PowerShell 5.1 reliably reads it as UTF-8.
-      fs.writeFileSync(scriptPath, "\uFEFF" + bundleScript(script), "utf8");
+      fs.writeFileSync(scriptPath, "\uFEFF" + bundleScript(script, pkg.name), "utf8");
       fs.writeFileSync(nsiPath, buildNsi(outPath, scriptPath, pkg), "utf8");
     } catch (e) {
       cleanup(dir);
       return send(res, 500, "write failed: " + e.message);
     }
 
+    BUILDING = true;
     execFile(MAKENSIS, [nsiPath], { timeout: BUILD_TIMEOUT_MS }, function (e) {
       if (e || !fs.existsSync(outPath)) {
+        BUILDING = false;
         cleanup(dir);
         return send(res, 500, "build failed: " + (e ? e.message : "no output"));
       }
-      let data;
-      try { data = fs.readFileSync(outPath); }
-      catch (e2) { cleanup(dir); return send(res, 500, "read failed: " + e2.message); }
+
+      let stat;
+      try { stat = fs.statSync(outPath); }
+      catch (e2) { BUILDING = false; cleanup(dir); return send(res, 500, "read failed: " + e2.message); }
+
       res.writeHead(200, {
         "Content-Type": "application/vnd.microsoft.portable-executable",
         "Content-Disposition": 'attachment; filename="' + outName + '"',
-        "Content-Length": data.length,
+        "Content-Length": stat.size,
         "Cache-Control": "no-store"
       });
-      res.end(data);
-      cleanup(dir);
+
+      const stream = fs.createReadStream(outPath);
+      stream.on("error", function () {
+        try { res.destroy(); } catch (_) { /* ignore */ }
+        cleanup(dir);
+        BUILDING = false;
+      });
+      stream.on("close", function () {
+        cleanup(dir);
+        BUILDING = false;
+      });
+      stream.pipe(res);
     });
   });
 }
@@ -190,7 +239,7 @@ function handleBuild(req, res) {
 const server = http.createServer(function (req, res) {
   const url = (req.url || "").split("?")[0];
   if (req.method === "GET" && (url === "/health" || url === "/api/build-exe/health")) {
-    return send(res, 200, JSON.stringify({ ok: true, makensis: MAKENSIS || null, downloads: DOWNLOADS_DIR }));
+    return send(res, 200, JSON.stringify({ ok: true, makensis: MAKENSIS || null, downloads: DOWNLOADS_DIR, busy: BUILDING }));
   }
   if (req.method === "POST" && (url === "/api/build-exe" || url === "/build-exe")) {
     return handleBuild(req, res);
@@ -198,8 +247,12 @@ const server = http.createServer(function (req, res) {
   send(res, 404, "not found");
 });
 
-server.listen(PORT, HOST, function () {
-  console.log("UniShield 360 build-exe server listening on http://" + HOST + ":" + PORT);
-  console.log("makensis: " + (MAKENSIS || "NOT FOUND (install NSIS: apt-get install -y nsis)"));
-  console.log("downloads: " + DOWNLOADS_DIR);
-});
+if (require.main === module) {
+  server.listen(PORT, HOST, function () {
+    console.log("UniShield 360 build-exe server listening on http://" + HOST + ":" + PORT);
+    console.log("makensis: " + (MAKENSIS || "NOT FOUND (install NSIS: apt-get install -y nsis)"));
+    console.log("downloads: " + DOWNLOADS_DIR);
+  });
+}
+
+module.exports = { bundleScript: bundleScript, buildNsi: buildNsi, resolvePackage: resolvePackage };

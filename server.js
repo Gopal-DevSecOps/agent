@@ -103,13 +103,15 @@ function ensureCertificate() {
   return false;
 }
 
-// Forward the exe-builder API to the separate build-exe server.
-function proxyBuildApi(req, res) {
+// Forward the exe-builder API to the separate build-exe server. `upstreamPath`
+// lets the page live under a sub-folder while still hitting the builder's
+// canonical "/api/build-exe" route.
+function proxyBuildApi(req, res, upstreamPath) {
   const options = {
     host: BUILD_API_HOST,
     port: BUILD_API_PORT,
     method: req.method,
-    path: req.url,
+    path: upstreamPath || req.url,
     headers: Object.assign({}, req.headers, { host: BUILD_API_HOST + ":" + BUILD_API_PORT })
   };
   const upstream = http.request(options, function (up) {
@@ -182,8 +184,11 @@ function handleRequest(req, res) {
     return res.end(JSON.stringify({ ok: true, ts: Date.now() }));
   }
 
-  if (pathname.indexOf("/api/build-exe") === 0) {
-    return proxyBuildApi(req, res);
+  // Match "/api/build-exe" even when the page is served from a sub-folder
+  // (e.g. "/unishield360/api/build-exe") and normalize it for the builder.
+  const buildIdx = pathname.indexOf("/api/build-exe");
+  if (buildIdx !== -1) {
+    return proxyBuildApi(req, res, pathname.slice(buildIdx));
   }
 
   if (req.method !== "GET" && req.method !== "HEAD") {
