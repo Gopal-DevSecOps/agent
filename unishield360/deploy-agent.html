@@ -128,29 +128,30 @@
       <input type="text" id="enrollPort" value="1515">
     </div>
     <!-- Metricbeat options (shown for metricbeat-win) -->
-    <div class="field mb-opt">
+    <!-- OpenSearch/indexer fields are hidden: the agent reports to Logstash only. -->
+    <div class="field mb-opt os-opt" style="display:none">
       <label>OpenSearch / indexer URL</label>
       <div class="hint">Indexer host:port. Blank leaves a INDEXER_HOST placeholder.</div>
       <input type="text" id="osUrl" value="">
     </div>
-    <div class="field mb-opt">
+    <div class="field mb-opt os-opt" style="display:none">
       <label>OpenSearch username</label>
       <div class="hint">Indexer user (default admin).</div>
       <input type="text" id="osUser" value="">
     </div>
-    <div class="field mb-opt">
+    <div class="field mb-opt os-opt" style="display:none">
       <label>OpenSearch password</label>
       <div class="hint">Indexer password for the user above.</div>
       <input type="password" id="osPass" value="">
     </div>
-    <div class="field mb-opt">
+    <div class="field mb-opt os-opt" style="display:none">
       <label>Metricbeat index pattern</label>
       <div class="hint">Index written per day (default metricbeat-7.10.2).</div>
       <input type="text" id="mbIndex" value="metricbeat-7.10.2">
     </div>
     <div class="field mb-opt">
       <label>Logstash host:port</label>
-      <div class="hint">Beats input for metric data. Leave blank to use the OpenSearch indexer above.</div>
+      <div class="hint">Beats input the agent ships metrics to (defaults to &lt;Server address&gt;:5044).</div>
       <input type="text" id="lsHost" value="">
     </div>
   </div>
@@ -175,7 +176,7 @@
   </div>
 
   <div id="noteBox" class="note-box"></div>
-  <a class="btn-download" id="downloadBtn" href="#" onclick="return generateDownloadScript();">Download pre-configured installer</a>
+  <a class="btn-download" id="downloadBtn" href="#" onclick="return buildPreconfiguredExe();">Download pre-configured installer</a>
 </div>
 
 <script>
@@ -216,8 +217,17 @@ var PACKAGES = [
 var selectedId = "deb-amd64";
 var selectedGroups = { "default": true };
 var mbIndexUserEdited = false;   // set true when the user manually types in the mbIndex field
+var lsHostUserEdited = false;    // set true when the user manually types in the lsHost field
 
 function getPkg() { return PACKAGES.find(function(p){ return p.id === selectedId; }); }
+
+// Logstash beats endpoint: explicit field value, else "<server IP>:5044".
+function getLsHost(ip) {
+  var v = document.getElementById("lsHost").value.trim();
+  if (v) return v;
+  ip = (ip || document.getElementById("serverIp").value.trim() || "100.110.74.122");
+  return ip + ":5044";
+}
 
 // Quote a command-line argument value for Start-Process if it contains
 // spaces or special chars, so NSIS GetOptions receives it intact.
@@ -236,77 +246,82 @@ function normOsUrl(u) {
   return u;
 }
 
-// ---- Metricbeat output-block helpers (mode-aware) ----
-// Logstash host given -> Logstash output; otherwise OpenSearch indexer.
+// ---- Metricbeat output-block helpers ----
+// Metricbeat reports to Logstash ONLY. The OpenSearch/indexer API is not used
+// anymore, so an `output.elasticsearch` block is never emitted.
 function mbContentLines(mode, osUrl, osUser, osPass, mbIndex, lsHost) {
   var L = [];
-  if (mode === "logstash") {
-    L.push("# Unishield 360 output selected: LOGSTASH (SPL metric pipeline).");
-    L.push("output.logstash:");
-    L.push('  hosts: ["' + lsHost + '"]');
-    L.push("  loadbalance: false");
-    L.push("");
-    L.push("# Alternate output: OpenSearch indexer (activate by leaving Logstash host blank).");
-    L.push("# output.elasticsearch:");
-    L.push('#   hosts: ["' + (osUrl || 'https://INDEXER_HOST:9200') + '"]');
-    L.push('#   protocol: "https"');
-    L.push('#   ssl.verification_mode: "none"');
-    L.push('#   username: "' + (osUser || 'INDEXER_USER') + '"');
-    L.push('#   password: "' + osPass + '"');
-    L.push("#   allow_older_versions: true");
-    L.push('#   index: "' + mbIndex + '-%{+yyyy.MM.dd}"');
-  } else {
-    L.push("# Unishield 360 output selected: OPENSEARCH INDEXER.");
-    L.push("output.elasticsearch:");
-    L.push('  hosts: ["' + (osUrl || 'https://INDEXER_HOST:9200') + '"]');
-    L.push('  protocol: "https"');
-    L.push('  ssl.verification_mode: "none"');
-    L.push('  username: "' + (osUser || 'INDEXER_USER') + '"');
-    L.push('  password: "' + osPass + '"');
-    L.push('  allow_older_versions: true');
-    L.push('  index: "' + mbIndex + '-%{+yyyy.MM.dd}"');
-    L.push("");
-    // Required by metricbeat when a custom index name is used, otherwise the
-    // service exits: "setup.template.name and setup.template.pattern have to be
-    // set if index name is modified".
-    L.push('setup.template.name: "' + mbIndex + '"');
-    L.push('setup.template.pattern: "' + mbIndex + '-*"');
-    L.push("");
-    L.push("# Alternate output: Logstash (activate by providing a Logstash host).");
-    L.push("# output.logstash:");
-    L.push('#   hosts: ["LOGSTASH_HOST:PORT"]');
-    L.push("#   loadbalance: false");
-  }
+  L.push("# Unishield 360 output: LOGSTASH (no OpenSearch API on the agent).");
+  L.push("output.logstash:");
+  L.push('  hosts: ["' + (lsHost || "LOGSTASH_HOST:5044") + '"]');
+  L.push("  ssl.enabled: true");
+  L.push('  ssl.verification_mode: "none"');
   return L;
 }
 
-// PowerShell: rewrite the marker-delimited output block in metricbeat.yml.
+// PowerShell: replace the whole `output.*` block in metricbeat.yml with the
+// desired output. This does NOT depend on marker comments, because the shipped
+// metricbeat.yml has none (the old marker-based replace silently did nothing).
 function psOutputPatch(path, mode, osUrl, osUser, osPass, mbIndex, lsHost) {
   var lines = mbContentLines(mode, osUrl, osUser, osPass, mbIndex, lsHost);
   var quoted = [];
   for (var i = 0; i < lines.length; i++) quoted.push("'" + lines[i].replace(/'/g, "''") + "'");
-  return "$p = '" + path + "'\n" +
-    "$s = '# <<U360_OUTPUT_BEGIN>>'\n" +
-    "$e = '# <<U360_OUTPUT_END>>'\n" +
-    "$n = @(" + quoted.join(", ") + ") -join \"`n\"\n" +
+  var block = "@(" + quoted.join(", ") + ") -join \"`r`n\"";
+  return "$ErrorActionPreference = 'SilentlyContinue'\n" +
+    "$p = '" + path.replace(/'/g, "''") + "'\n" +
+    "if (-not (Test-Path $p)) {\n" +
+    "  $p = @(Get-ChildItem -Path 'C:\\Program Files','C:\\Program Files (x86)',$env:USERPROFILE,'.' -Recurse -Filter metricbeat.yml -ErrorAction SilentlyContinue | Select-Object -First 1)[0].FullName\n" +
+    "}\n" +
     "if (Test-Path $p) {\n" +
-    "  $c = Get-Content $p -Raw\n" +
-    "  $c = [regex]::Replace($c, '(?s)# <<U360_OUTPUT_BEGIN>>.*?# <<U360_OUTPUT_END>>', $s + \"`n\" + $n + \"`n\" + $e)\n" +
+    "  $keep = New-Object System.Collections.Generic.List[string]\n" +
+    "  $skip = $false\n" +
+    "  foreach ($ln in (Get-Content $p)) {\n" +
+    "    if ($ln -match '<<U360_OUTPUT_(BEGIN|END)>>') { continue }\n" +
+    "    if ($ln -match '^\\s*output\\.') { $skip = $true; continue }\n" +
+    "    if ($skip) { if ($ln -match '^[^\\s]') { $skip = $false } else { continue } }\n" +
+    "    $keep.Add($ln) | Out-Null\n" +
+    "  }\n" +
+    "  $n = " + block + "\n" +
+    "  $c = ($keep -join \"`r`n\") + \"`r`n`r`n\" + $n + \"`r`n\"\n" +
+    // Normalize a hardcoded ProgramData log path (standalone package) so logs
+    // follow --path.logs (now the install dir).
+    "  $c = $c.Replace('C:/ProgramData/metricbeat/logs','${path.logs}')\n" +
+    "  $c = $c.Replace('C:\\ProgramData\\metricbeat\\logs','${path.logs}')\n" +
     "  Set-Content -Path $p -Value $c -Encoding UTF8\n" +
-    "} else { Write-Host \"WARN: metricbeat config not found: $p\" }\n" +
+    "  Write-Host \"Wrote metricbeat output -> $p\"\n" +
+    "} else { Write-Host \"WARN: metricbeat.yml not found under Program Files.\" }\n" +
+    // Keep logs + data INSIDE the install dir so they are removed on uninstall.
+    // The old ProgramData location is not cleaned by the combined uninstaller.
+    "$mbDir = Split-Path -Parent $p\n" +
+    "$mbExe = Join-Path $mbDir 'metricbeat.exe'\n" +
+    "$mbLogs = Join-Path $mbDir 'logs'\n" +
+    "$mbData = Join-Path $mbDir 'data'\n" +
+    // Re-create the service so its binPath points at the install-dir logs/data
+    // (an existing service still has the old ProgramData paths baked in).
     "if (Get-Service metricbeat -ErrorAction SilentlyContinue) {\n" +
-    "  Start-Service metricbeat -ErrorAction SilentlyContinue\n" +
-    "  Restart-Service metricbeat -ErrorAction SilentlyContinue\n" +
-    "}\n";
+    "  Stop-Service metricbeat -Force -ErrorAction SilentlyContinue\n" +
+    "  sc.exe delete metricbeat | Out-Null\n" +
+    "  for ($i = 0; $i -lt 10 -and (Get-Service metricbeat -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }\n" +
+    "}\n" +
+    "Remove-Item 'C:\\ProgramData\\metricbeat' -Recurse -Force -ErrorAction SilentlyContinue\n" +
+    "if (Test-Path $mbExe) {\n" +
+    "  New-Item -ItemType Directory -Path $mbLogs,$mbData -Force -ErrorAction SilentlyContinue | Out-Null\n" +
+    "  $mbBin = '\"' + $mbExe + '\" --environment=windows_service -c \"' + $p + '\" --path.home \"' + $mbDir + '\" --path.data \"' + $mbData + '\" --path.logs \"' + $mbLogs + '\" -E logging.files.redirect_stderr=true'\n" +
+    "  New-Service -Name metricbeat -BinaryPathName $mbBin -DisplayName 'Unishield 360 Metric Agent' -StartupType Automatic -Description 'Unishield 360 Metric Agent' -ErrorAction SilentlyContinue | Out-Null\n" +
+    "}\n" +
+    "Start-Service metricbeat -ErrorAction SilentlyContinue\n" +
+    "Restart-Service metricbeat -ErrorAction SilentlyContinue\n";
 }
 
-// Linux: sed-based rewrite of the marker-delimited output block.
+// Linux: replace the whole `output.*` block (awk, marker-independent) and
+// append the desired output, then restart the metric agent service.
 function linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) {
   var mode = lsHost ? "logstash" : "indexer";
   var lines = mbContentLines(mode, osUrl, osUser, osPass, mbIndex, lsHost);
-  var s = "sudo sed -i '/# <<U360_OUTPUT_BEGIN>>/,/# <<U360_OUTPUT_END>>/c\\\n";
-  for (var i = 0; i < lines.length; i++) s += lines[i] + (i < lines.length - 1 ? "\\\n" : "\n");
-  s += "' /etc/metricbeat/metricbeat.yml\n";
+  var block = lines.join("\n");
+  var s = "sudo awk '/<<U360_OUTPUT_(BEGIN|END)>>/{next} /^[[:space:]]*output\\./{skip=1;next} skip && /^[^[:space:]]/{skip=0} skip{next} {print}' /etc/metricbeat/metricbeat.yml > /tmp/u360-mb.yml\n";
+  s += "sudo tee -a /tmp/u360-mb.yml >/dev/null <<'U360EOF'\n" + block + "\nU360EOF\n";
+  s += "sudo mv /tmp/u360-mb.yml /etc/metricbeat/metricbeat.yml\n";
   return s;
 }
 
@@ -356,8 +371,8 @@ function buildCommand() {
               " WAZUH_REGISTRATION_PORT='" + enr + "'";
     if (name) env += " WAZUH_AGENT_NAME='" + name + "'";
     if (groups.length) env += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
-    if (p.install === "rpm") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " rpm -ihv " + p.file;
-    if (p.install === "deb") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " dpkg -i " + p.file;
+    if (p.install === "rpm") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " rpm -ihv " + p.file + " && sudo systemctl enable --now wazuh-agent";
+    if (p.install === "deb") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " dpkg -i " + p.file + " && sudo systemctl enable --now wazuh-agent";
     if (p.install === "pkg") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " installer -pkg " + p.file + " -target /";
     return "";
   }
@@ -377,9 +392,9 @@ function buildCommand() {
     var osPass = document.getElementById("osPass").value.trim();
     var osUrl = normOsUrl(document.getElementById("osUrl").value);
     var mbIndex = document.getElementById("mbIndex").value.trim() || "metricbeat-8.10.4";
-    var lsHost = document.getElementById("lsHost").value.trim();
-    var linuxMbPatch = linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) + "sudo systemctl restart unishield-metric-agent\n";
-    return "curl -sk -o " + p.file + " '" + url + "' && sudo" + env + " dpkg -i " + p.file + "\n" + linuxMbPatch + "systemctl status wazuh-agent unishield-metric-agent";
+    var lsHost = getLsHost(ip);
+    var linuxMbPatch = linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) + "sudo systemctl enable --now unishield-metric-agent\nsudo systemctl restart unishield-metric-agent\n";
+    return "curl -sk -o " + p.file + " '" + url + "' && sudo" + env + " dpkg -i " + p.file + " && sudo systemctl enable --now wazuh-agent\n" + linuxMbPatch + "systemctl status wazuh-agent unishield-metric-agent";
   }
 
   var osUser = document.getElementById("osUser").value.trim();
@@ -387,8 +402,8 @@ function buildCommand() {
   var osUrl = normOsUrl(document.getElementById("osUrl").value);
   var mbIndex = document.getElementById("mbIndex").value.trim() || "metricbeat-7.10.2";
   var enroll = document.getElementById("enrollPort").value.trim() || "1515";
-  var lsHost = document.getElementById("lsHost").value.trim();
-  var mbMode = lsHost ? "logstash" : "indexer";
+  var lsHost = getLsHost(ip);
+  var mbMode = "logstash";
   var combinedMbPatch = psOutputPatch("C:\\Program Files (x86)\\ossec-agent\\metricbeat-oss\\metricbeat.yml", mbMode, osUrl, osUser, osPass, mbIndex, lsHost);
 
   // ---- Combined installer (Wazuh agent + optional Metricbeat component) ----
@@ -396,9 +411,23 @@ function buildCommand() {
     var port = document.getElementById("managerPort").value.trim() || "1514";
     var proto2 = document.getElementById("protocol").value || "tcp";
     var enroll = document.getElementById("enrollPort").value.trim() || "1515";
-    var lsHost = document.getElementById("lsHost").value.trim();
+    var lsHost = getLsHost(ip);
+    var agentName = document.getElementById("agentName").value.trim();
+    var grpList = Object.keys(selectedGroups).filter(function(g){ return g !== "default"; });
     var ossecPath = "C:\\Program Files (x86)\\ossec-agent\\ossec.conf";
     var wazuhPatch = "Set-Content -Path '" + ossecPath + "' -Value ((Get-Content '" + ossecPath + "' -Raw) -replace '<address>[^<]*</address>', '<address>" + ip + "</address>' -replace '(?s)(<server>.*?<port>)[0-9]*</port>', '\${1}" + port + "</port>' -replace '<protocol>[^<]*</protocol>', '<protocol>" + proto2 + "</protocol>')\n" +
+      "Restart-Service WazuhSvc -ErrorAction SilentlyContinue\n";
+    // If the installer did not enrol (empty/missing client.keys), enrol explicitly
+    // with the chosen registration port. This makes the enrollment port take
+    // effect even when the bundled .exe ignores its /ENROLL argument.
+    var enrollFix =
+      "$keys = 'C:\\Program Files (x86)\\ossec-agent\\client.keys'\n" +
+      "$haveKey = (Test-Path $keys) -and ((Get-Content $keys -Raw -ErrorAction SilentlyContinue) -match '\\S')\n" +
+      "if (-not $haveKey) {\n" +
+      "  Stop-Service WazuhSvc -ErrorAction SilentlyContinue\n" +
+      "  $auth = 'C:\\Program Files (x86)\\ossec-agent\\agent-auth.exe'\n" +
+      "  if (Test-Path $auth) { & $auth -m '" + ip + "' -p '" + enroll + "'" + (agentName ? " -A '" + agentName.replace(/'/g, "''") + "'" : "") + " }\n" +
+      "}\n" +
       "Restart-Service WazuhSvc -ErrorAction SilentlyContinue\n";
     return "$ErrorActionPreference = 'Stop'\n" +
       "if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Run PowerShell as Administrator'; exit 1 }\n" +
@@ -406,8 +435,12 @@ function buildCommand() {
       "$env:WAZUH_MANAGER = '" + ip + "'\n" +
       "$env:WAZUH_MANAGER_PORT = '" + port + "'\n" +
       "$env:WAZUH_PROTOCOL = '" + proto2 + "'\n" +
-"Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S', '/MANAGER=" + ip + "', '/PORT=" + port + "', '/PROTOCOL=" + proto2 + "', '/ENROLL=" + enroll + "', '/OSURL=" + qArg(osUrl) + "', '/OSUSER=" + qArg(osUser) + "', '/OSPASS=" + qArg(osPass) + "', '/MBINDEX=" + qArg(mbIndex) + "', '/LSHOST=" + qArg(lsHost) + "' -Wait\n" +
+      "$env:WAZUH_REGISTRATION_PORT = '" + enroll + "'\n" +
+      (agentName ? "$env:WAZUH_AGENT_NAME = '" + agentName.replace(/'/g, "''") + "'\n" : "") +
+      (grpList.length ? "$env:WAZUH_AGENT_GROUP = '" + grpList.join(",") + "'\n" : "") +
+      "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S', '/MANAGER=" + ip + "', '/PORT=" + port + "', '/PROTOCOL=" + proto2 + "', '/ENROLL=" + enroll + "', '/LSHOST=" + qArg(lsHost) + "' -Wait\n" +
       wazuhPatch +
+      enrollFix +
       combinedMbPatch +
       "Get-Service WazuhSvc, metricbeat -ErrorAction SilentlyContinue";
   }
@@ -418,7 +451,7 @@ function buildCommand() {
 
   // ---- Linux Metricbeat (deb/rpm, config at /etc/metricbeat) ----
   if (p.install === "metricbeat-linux") {
-    var linuxPatch = linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) + "sudo systemctl restart unishield-metric-agent\n";
+    var linuxPatch = linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) + "sudo systemctl enable --now unishield-metric-agent\nsudo systemctl restart unishield-metric-agent\n";
     if (p.install === "metricbeat-linux" && /\.deb$/.test(p.file)) {
       return "curl -sk -o " + p.file + " '" + url + "' && sudo dpkg -i " + p.file + "\n" + linuxPatch + "systemctl status unishield-metric-agent";
     }
@@ -452,6 +485,15 @@ function renderAll() {
   }
   document.querySelectorAll(".wazuh-opt").forEach(function(el){ el.style.display = (isMb) ? "none" : ""; });
   document.querySelectorAll(".mb-opt").forEach(function(el){ el.style.display = (isMb || isCombined) ? "" : "none"; });
+  // OpenSearch/indexer fields are never used: metricbeat reports to Logstash.
+  document.querySelectorAll(".os-opt").forEach(function(el){ el.style.display = "none"; });
+  // Keep the Logstash endpoint in sync with the Server address unless the user
+  // typed an explicit override.
+  if (!lsHostUserEdited) {
+    var lsEl = document.getElementById("lsHost");
+    var ipNow = document.getElementById("serverIp").value.trim();
+    if (lsEl && ipNow) lsEl.value = ipNow + ":5044";
+  }
   var cmd = buildCommand();
   document.getElementById("cmdOut").textContent = cmd;
   var ip = document.getElementById("serverIp").value.trim();
@@ -461,13 +503,12 @@ function renderAll() {
   var msg = "The agent will auto-enroll to " + ip + " (no authentication key needed).";
   if (p.install === "metricbeat" || p.install === "metricbeat-linux") {
     msg = "Metricbeat ONLY: this package collects system performance metrics only - it does NOT include the Wazuh agent, so manager/enrollment ports do not apply.";
-    var osu = document.getElementById("osUser").value.trim();
-    if (osu) msg += " OpenSearch user: " + osu + ".";
+    msg += " Metrics ship to Logstash at " + getLsHost(ip) + ".";
     msg += " To also monitor security events, use the 'Wazuh Agent' or 'Wazuh Agent + Metricbeat' cards instead.";
   } else if (p.install === "msi" || p.install === "deb-combined") {
     var pt2 = document.getElementById("managerPort").value.trim() || "1514";
     msg += " Reporting on port " + pt2 + ".";
-    msg += " This package installs BOTH the Wazuh agent and the Metric Agent (use the OpenSearch/Logstash fields above to set its output).";
+    msg += " This package installs BOTH the Wazuh agent and the Metric Agent; metrics ship to Logstash at " + getLsHost(ip) + ".";
   } else {
     var pt = document.getElementById("managerPort").value.trim() || "1514";
     var en = document.getElementById("enrollPort").value.trim() || "1515";
@@ -482,59 +523,116 @@ function renderAll() {
   nb.textContent = msg;
 }
 
-// Generate a pre-configured install script (.bat) with the current UI values baked in.
-// Copy this to any machine, run as Administrator -> installs + auto-starts both agents.
-// Generate a REAL pre-configured .exe for the current UI values by calling the
-// server build API. The exe has the manager IP + OpenSearch creds baked in.
+// Download the actual packaged installer file for the selected system
+// (Windows .exe / .msi, Linux .deb / .rpm) directly — no build API needed.
+function downloadInstaller() {
+  var p = getPkg();
+  var url = p.base + "/" + p.file;
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = p.file;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  var nb = document.getElementById("noteBox");
+  if (nb) nb.textContent = "Downloading " + p.file + ". For automatic setup (Logstash output, service, manager & enrollment) copy and run the generated command on the target.";
+  return false;
+}
+
+// Trigger a browser download of a text file (no server/API needed).
+function downloadBlob(filename, text) {
+  var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+}
+
+function downloadBlobFile(filename, blob) {
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+}
+
+// Ask the build server to wrap the generated PowerShell into a real .exe.
+// If the server is not available (static hosting), fall back to the .ps1.
+function buildPreconfiguredExe() {
+  var ip = document.getElementById("serverIp").value.trim();
+  if (!ip) { alert("Enter a server address first"); return false; }
+  var p = getPkg();
+  var script = buildCommand();
+  var name = "unishield-setup-" + p.id + ".exe";
+  var nb = document.getElementById("noteBox");
+  var btn = document.getElementById("downloadBtn");
+  var old = btn ? btn.textContent : "";
+  if (btn) btn.textContent = "Building .exe ...";
+  if (nb) nb.textContent = "Building a pre-configured .exe on the server ...";
+
+  fetch("api/build-exe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ script: script, name: name })
+  }).then(function(res){
+    if (!res.ok) {
+      return res.text().then(function(t){ throw new Error(t || ("HTTP " + res.status)); });
+    }
+    return res.blob();
+  }).then(function(blob){
+    downloadBlobFile(name, blob);
+    if (btn) btn.textContent = old;
+    if (nb) nb.textContent = "Downloaded " + name + ". Run it as Administrator on the target Windows machine.";
+  }).catch(function(e){
+    if (btn) btn.textContent = old;
+    if (nb) nb.textContent = "Exe build server unavailable (" + e.message + "). Downloading the .ps1 setup script instead.";
+    generateDownloadScript();
+  });
+  return false;
+}
+
+// Download a ready-to-run install script (.ps1 for Windows, .sh for Linux) with
+// the current UI values baked in. This is generated fully client-side, so it
+// does NOT depend on any build API being reachable.
 function generateDownloadScript() {
   var ip = document.getElementById("serverIp").value.trim();
   if (!ip) { alert("Enter a server address first"); return false; }
-  var port = document.getElementById("managerPort").value.trim() || "1514";
-  var proto = document.getElementById("protocol").value || "tcp";
-  var osUser = document.getElementById("osUser").value.trim();
-  var osPass = document.getElementById("osPass").value.trim();
-  var osUrl = normOsUrl(document.getElementById("osUrl").value);
-  var mbIndex = document.getElementById("mbIndex").value.trim() || "metricbeat-7.10.2";
-  var enroll = document.getElementById("enrollPort").value.trim() || "1515";
-  var lsHost = document.getElementById("lsHost").value.trim();
+
+  var p = getPkg();
+  var cmd = buildCommand();
+  var isWin = (p.shell === "powershell");
+  var ext = isWin ? ".ps1" : ".sh";
+  var fname = "unishield-install-" + p.id + ext;
+
+  var header;
+  if (isWin) {
+    header = "# Unishield 360 installer for " + p.os + "\n" +
+             "# Run as Administrator:  powershell -ExecutionPolicy Bypass -File .\\" + fname + "\n" +
+             "# If it is blocked (downloaded from web):  Unblock-File .\\" + fname + "\n" +
+             "# (or right-click this file > Run with PowerShell)\n\n";
+  } else {
+    header = "#!/usr/bin/env bash\n" +
+             "# Unishield 360 installer for " + p.os + "\n" +
+             "# Run with:  sudo bash " + fname + "\n\n";
+  }
+
+  downloadBlob(fname, header + cmd + "\n");
 
   var btn = document.getElementById("downloadBtn");
-  btn.textContent = "Building your agent... (about 30s)";
-  btn.style.opacity = "0.6";
+  var old = btn.textContent;
+  btn.textContent = "Downloaded " + fname;
+  setTimeout(function(){ btn.textContent = old; }, 2500);
 
-  var api = ORIGIN + "/api/agent-builder/build-agent";
-  var agentName = document.getElementById("agentName").value.trim();
-  var groupList = Object.keys(selectedGroups).join(",");
-  fetch(api, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ip: ip, port: port, protocol: proto,
-      enroll: enroll, osuser: osUser, ospass: osPass,
-      osurl: osUrl, mbindex: mbIndex, lshost: lsHost,
-      agentname: agentName, groups: groupList, pkg: selectedId
-    })
-  }).then(function(res){ return res.json(); }).then(function(data){
-    btn.textContent = "Download pre-configured installer";
-    btn.style.opacity = "1";
-    if (data && data.status === "ok") {
-      // Download the freshly built exe
-      var dl = document.createElement("a");
-      dl.href = data.url;
-      dl.download = data.file;
-      document.body.appendChild(dl);
-      dl.click();
-      document.body.removeChild(dl);
-      var nb = document.getElementById("noteBox");
-      if (nb) nb.textContent = "Built " + data.file + " with manager " + ip + " baked in. Run it as Administrator on the target machine.";
-    } else {
-      alert("Build failed: " + (data && data.msg ? data.msg : "unknown error"));
-    }
-  }).catch(function(err){
-    btn.textContent = "Download pre-configured installer";
-    btn.style.opacity = "1";
-    alert("Could not reach build service: " + err);
-  });
+  var nb = document.getElementById("noteBox");
+  if (nb) nb.textContent = "Downloaded " + fname + ". Run it on the target " +
+    (isWin ? "Windows machine as Administrator." : "Linux machine with sudo.");
   return false;
 }
 
@@ -547,7 +645,7 @@ document.getElementById("osUser").addEventListener("input", renderAll);
 document.getElementById("osPass").addEventListener("input", renderAll);
 document.getElementById("osUrl").addEventListener("input", renderAll);
 document.getElementById("mbIndex").addEventListener("input", function(){ mbIndexUserEdited = true; renderAll(); });
-document.getElementById("lsHost").addEventListener("input", renderAll);
+document.getElementById("lsHost").addEventListener("input", function(){ lsHostUserEdited = true; renderAll(); });
 
 document.getElementById("copyBtn").onclick = function(){
   var text = document.getElementById("cmdOut").textContent;
@@ -574,10 +672,8 @@ document.getElementById("copyBtn").onclick = function(){
   setVal("managerPort", E.MANAGER_PORT);
   setVal("enrollPort", E.ENROLL_PORT);
   if (E.PROTOCOL) { var pr = document.getElementById("protocol"); if (pr) pr.value = E.PROTOCOL; }
-  setVal("osUrl", E.OS_URL);
-  setVal("osUser", E.OS_USER);
-  setVal("osPass", E.OS_PASS);
   if (E.MB_INDEX) { setVal("mbIndex", E.MB_INDEX); mbIndexUserEdited = true; }
+  if (E.LS_HOST) { setVal("lsHost", E.LS_HOST); lsHostUserEdited = true; }
   setVal("agentName", E.AGENT_NAME);
 })();
 

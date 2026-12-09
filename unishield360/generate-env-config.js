@@ -14,8 +14,7 @@ const path = require("path");
 
 const ALLOWED = [
   "MANAGER_HOST", "MANAGER_PORT", "ENROLL_PORT", "PROTOCOL",
-  "OS_URL", "OS_USER", "OS_PASS", "MB_INDEX", "AGENT_NAME",
-  "LS_HOST"
+  "MB_INDEX", "AGENT_NAME", "LS_HOST"
 ];
 
 const dir = __dirname;
