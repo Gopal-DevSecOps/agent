@@ -176,7 +176,6 @@
   </div>
 
   <div id="noteBox" class="note-box"></div>
-  <a class="btn-download" id="downloadBtn" href="#" onclick="return buildPreconfiguredExe();">Download pre-configured installer</a>
 </div>
 
 <script>
@@ -498,29 +497,9 @@ function renderAll() {
   document.getElementById("cmdOut").textContent = cmd;
   var ip = document.getElementById("serverIp").value.trim();
   var nb = document.getElementById("noteBox");
-  if (!ip) { nb.textContent = "Enter a server address to generate the install command."; return; }
-  var p = getPkg();
-  var msg = "The agent will auto-enroll to " + ip + " (no authentication key needed).";
-  if (p.install === "metricbeat" || p.install === "metricbeat-linux") {
-    msg = "Metricbeat ONLY: this package collects system performance metrics only - it does NOT include the Wazuh agent, so manager/enrollment ports do not apply.";
-    msg += " Metrics ship to Logstash at " + getLsHost(ip) + ".";
-    msg += " To also monitor security events, use the 'Wazuh Agent' or 'Wazuh Agent + Metricbeat' cards instead.";
-  } else if (p.install === "msi" || p.install === "deb-combined") {
-    var pt2 = document.getElementById("managerPort").value.trim() || "1514";
-    msg += " Reporting on port " + pt2 + ".";
-    msg += " This package installs BOTH the Wazuh agent and the Metric Agent; metrics ship to Logstash at " + getLsHost(ip) + ".";
-  } else {
-    var pt = document.getElementById("managerPort").value.trim() || "1514";
-    var en = document.getElementById("enrollPort").value.trim() || "1515";
-    msg += " Reporting on port " + pt + " / enrollment " + en + ".";
-  }
-  if (p.base === MY_BASE) msg += " Package from Unishield 360 server.";
-  else msg += " Package from Wazuh official repository (prebuilt).";
-  var an = document.getElementById("agentName").value.trim();
-  if (an) msg += " Agent name: " + an + ".";
-  var grp = Object.keys(selectedGroups);
-  if (grp.length) msg += " Groups: " + grp.join(", ") + ".";
-  nb.textContent = msg;
+  if (!ip) { nb.textContent = "Enter a server address to generate the install command."; nb.style.display = ""; return; }
+  nb.textContent = "";
+  nb.style.display = "none";
 }
 
 // Download the actual packaged installer file for the selected system
