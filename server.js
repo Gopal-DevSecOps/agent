@@ -177,6 +177,11 @@ function handleRequest(req, res) {
     return sendError(res, 400, "Bad request");
   }
 
+  if (pathname === "/health") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(JSON.stringify({ ok: true, ts: Date.now() }));
+  }
+
   if (pathname.indexOf("/api/build-exe") === 0) {
     return proxyBuildApi(req, res);
   }
