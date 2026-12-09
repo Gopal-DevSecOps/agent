@@ -218,7 +218,7 @@
     <!-- Wazuh agent options (shown for deb/rpm/msi/pkg) -->
     <div class="field wazuh-opt">
       <label>Manager port</label>
-      <div class="hint">Wazuh reporting port (default 1514).</div>
+      <div class="hint">UniShield360 reporting port (default 1514).</div>
       <input type="text" id="managerPort" value="1514">
     </div>
     <div class="field wazuh-opt">
@@ -292,17 +292,17 @@ var WAZUH_BASE = "https://packages.wazuh.com/4.x";                  // Official 
 
 var PACKAGES = [
   // CentOS / RHEL / Fedora / Amazon Linux (RPM)
-  { id: "rpm-amd64",    os: "Linux RPM - Wazuh Agent",    cls: "linux",   badge: "R",  arch: "amd64 / x86_64",   base: MY_BASE,    file: "unishield-agent-4.14.7-1.x86_64.rpm",   install: "rpm", shell: "bash" },
-  { id: "rpm-aarch64",  os: "Linux RPM - Wazuh Agent",    cls: "linux",   badge: "R",  arch: "aarch64 / arm64",   base: WAZUH_BASE, file: "yum/wazuh-agent-4.14.7-1.aarch64.rpm", install: "rpm", shell: "bash" },
+  { id: "rpm-amd64",    os: "Linux RPM - UniShield360 Agent",    cls: "linux",   badge: "R",  arch: "amd64 / x86_64",   base: MY_BASE,    file: "unishield-agent-4.14.7-1.x86_64.rpm",   install: "rpm", shell: "bash" },
+  { id: "rpm-aarch64",  os: "Linux RPM - UniShield360 Agent",    cls: "linux",   badge: "R",  arch: "aarch64 / arm64",   base: WAZUH_BASE, file: "yum/wazuh-agent-4.14.7-1.aarch64.rpm", install: "rpm", shell: "bash" },
   // Ubuntu / Debian (DEB)
-  { id: "deb-amd64",    os: "Ubuntu / Debian - Wazuh Agent", cls: "debian", badge: "D", arch: "amd64",            base: MY_BASE,    file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", shell: "bash" },
-  { id: "deb-aarch64",  os: "Ubuntu / Debian - Wazuh Agent", cls: "debian", badge: "D", arch: "arm64 / aarch64",   base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", shell: "bash" },
+  { id: "deb-amd64",    os: "Ubuntu / Debian - UniShield360 Agent", cls: "debian", badge: "D", arch: "amd64",            base: MY_BASE,    file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", shell: "bash" },
+  { id: "deb-aarch64",  os: "Ubuntu / Debian - UniShield360 Agent", cls: "debian", badge: "D", arch: "arm64 / aarch64",   base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", shell: "bash" },
   // Ubuntu / Debian - COMBINED: Wazuh agent + Metricbeat 8.10.4 in one deb
-  { id: "deb-combined-8104", os: "Ubuntu / Debian - Wazuh Agent + Metricbeat 8.10.4", cls: "debian", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "8.10.4" },
+  { id: "deb-combined-8104", os: "Ubuntu / Debian - UniShield360 Agent + Metricbeat 8.10.4", cls: "debian", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "8.10.4" },
   // Windows - COMBINED: Wazuh agent + Metricbeat in one installer
-  { id: "msi",          os: "Windows - Wazuh Agent + Metricbeat 7.10.2", cls: "windows", badge: "W", arch: "32/64-bit", base: MY_BASE,    file: "unishield-agent-4.14.7.exe",   install: "msi", shell: "powershell", mbver: "7.10.2" },
+  { id: "msi",          os: "Windows - UniShield360 Agent + Metricbeat 7.10.2", cls: "windows", badge: "W", arch: "32/64-bit", base: MY_BASE,    file: "unishield-agent-4.14.7.exe",   install: "msi", shell: "powershell", mbver: "7.10.2" },
   // Windows - COMBINED: Wazuh agent + Metricbeat 8.10.4
-  { id: "msi-8104",     os: "Windows - Wazuh Agent + Metricbeat 8.10.4", cls: "windows", badge: "W", arch: "32/64-bit", base: MY_BASE,    file: "unishield-agent-4.14.7-8104.exe", install: "msi", shell: "powershell", mbver: "8.10.4" },
+  { id: "msi-8104",     os: "Windows - UniShield360 Agent + Metricbeat 8.10.4", cls: "windows", badge: "W", arch: "32/64-bit", base: MY_BASE,    file: "unishield-agent-4.14.7-8104.exe", install: "msi", shell: "powershell", mbver: "8.10.4" },
   // Windows - Metricbeat ONLY (no Wazuh agent)
   { id: "metricbeat-win", os: "Windows - Metricbeat ONLY 7.10.2", cls: "windows", badge: "M", arch: "amd64",       base: MY_BASE,    file: "unishield-metric-agent-7.10.2.exe", install: "metricbeat", shell: "powershell", mbver: "7.10.2" },
   // Windows - Metricbeat ONLY 8.10.4 (Logstash-compatible)
@@ -314,8 +314,8 @@ var PACKAGES = [
   { id: "metricbeat-deb-8104", os: "Ubuntu / Debian - Metricbeat ONLY 8.10.4", cls: "debian", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "8.10.4" },
   { id: "metricbeat-rpm-8104", os: "Linux RPM - Metricbeat ONLY 8.10.4",       cls: "linux",   badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent-8.10.4-1.x86_64.rpm", install: "metricbeat-linux", shell: "bash", mbver: "8.10.4" },
   // macOS
-  { id: "macos-intel",  os: "macOS - Wazuh Agent",         cls: "macos",   badge: "A", arch: "Intel",              base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.intel64.pkg", install: "pkg", shell: "bash" },
-  { id: "macos-arm",    os: "macOS - Wazuh Agent",         cls: "macos",   badge: "A", arch: "Apple silicon",      base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.arm64.pkg",   install: "pkg", shell: "bash" }
+  { id: "macos-intel",  os: "macOS - UniShield360 Agent",         cls: "macos",   badge: "A", arch: "Intel",              base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.intel64.pkg", install: "pkg", shell: "bash" },
+  { id: "macos-arm",    os: "macOS - UniShield360 Agent",         cls: "macos",   badge: "A", arch: "Apple silicon",      base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.arm64.pkg",   install: "pkg", shell: "bash" }
 ];
 
 var selectedId = "deb-amd64";
