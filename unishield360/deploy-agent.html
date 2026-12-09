@@ -83,6 +83,8 @@
   .topbar .logo .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--color-accent); }
   .topbar .right { display: flex; gap: 8px; align-items: center; color: var(--color-text-muted); font-size: 12px; }
   .topbar .right .nav-label { padding: 4px 8px; }
+  .topbar .right a.nav-link { color: inherit; text-decoration: none; border-radius: var(--radius-sm); transition: color .15s, background .15s; }
+  .topbar .right a.nav-link:hover { color: var(--color-accent); background: rgb(var(--accent-rgb) / 0.10); }
   .theme-toggle {
     background: var(--color-surface); color: var(--color-text-muted);
     border: 1px solid var(--color-border); border-radius: var(--radius-md);
@@ -179,8 +181,15 @@
 <body>
 
 <div class="topbar">
-  <div class="logo"><span class="dot"></span>Unishield 360</div>
-  <div class="right"><span class="nav-label">Agents</span><span class="nav-label">Deploy</span><button class="theme-toggle" id="themeToggle" type="button">🌙 Theme</button></div>
+  <div class="logo">
+    <img src="https://unishield360.com/wp-content/uploads/2024/08/Unishield-logo-Favicon-e1723102667824.png" alt="UniShield" style="width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 2px rgba(239,132,60,.4);filter:drop-shadow(rgba(239,132,60,.5) 0 0 6px) drop-shadow(rgba(239,132,60,.25) 0 0 14px);">
+    <span style="font-size:14px;font-weight:700;letter-spacing:-.01em;text-shadow:rgba(239,132,60,.35) 0 0 8px;">UniShield 360</span>
+  </div>
+  <div class="right">
+    <a class="nav-label nav-link" href="https://100.124.11.107/">Dashboard</a>
+    <span class="nav-label">Agents</span>
+    <button class="theme-toggle" id="themeToggle" type="button">🌙 Theme</button>
+  </div>
 </div>
 
 <div class="wrap">
