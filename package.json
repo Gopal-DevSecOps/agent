@@ -1,0 +1,12 @@
+{
+  "name": "unishield-agent-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static deploy portal + pre-configured installer server for Unishield 360 agents",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=14"
+  }
+}

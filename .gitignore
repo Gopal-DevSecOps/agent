@@ -5,6 +5,9 @@
 env.config.js
 !env.config.js.example
 
+# generated TLS certs (never commit private keys)
+unishield360/certs/
+
 # large binary installers / artifacts (not source — hosted separately)
 *.exe
 *.exe.bak*
