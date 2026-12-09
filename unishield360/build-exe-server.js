@@ -63,7 +63,12 @@ function findMakensis() {
   return null;
 }
 
-const MAKENSIS = findMakensis();
+let MAKENSIS = findMakensis();
+
+function getMakensis() {
+  if (!MAKENSIS) MAKENSIS = findMakensis();
+  return MAKENSIS;
+}
 
 function safeName(name) {
   const base = String(name || "UniShield360-Setup.exe").replace(/[^A-Za-z0-9._-]/g, "_");
@@ -164,6 +169,7 @@ function cleanup(dir) {
 }
 
 function handleBuild(req, res) {
+  if (!MAKENSIS) MAKENSIS = findMakensis();
   if (!MAKENSIS) {
     return send(res, 503, "makensis not found on server. Install NSIS (apt-get install -y nsis) or set MAKENSIS.");
   }
@@ -255,4 +261,10 @@ if (require.main === module) {
   });
 }
 
-module.exports = { bundleScript: bundleScript, buildNsi: buildNsi, resolvePackage: resolvePackage };
+module.exports = {
+  bundleScript: bundleScript,
+  buildNsi: buildNsi,
+  resolvePackage: resolvePackage,
+  handleBuild: handleBuild,
+  getMakensis: getMakensis
+};

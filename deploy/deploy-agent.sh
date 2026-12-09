@@ -89,49 +89,47 @@ for f in unishield-agent-4.14.7.exe unishield-agent-4.14.7-8104.exe \
   [ -f "unishield360/downloads/$f" ] || log "WARN: missing unishield360/downloads/$f (download link 404 dega)"
 done
 
-# 4) pm2 (zero deps: no npm ci / build needed)
-log "[5/7] PM2 restart $PM2_APP on :$APP_PORT"
+# 4) exe builder prerequisites (NSIS) — the builder now runs IN-PROCESS with
+#    the portal, so install NSIS BEFORE restarting the portal.
+log "[5/7] Exe builder prerequisites (NSIS)"
+if ! command -v makensis >/dev/null 2>&1; then
+  log "Installing NSIS ..."
+  (apt-get update -y >/dev/null 2>&1 && apt-get install -y nsis >/dev/null 2>&1) \
+    || log "WARN: NSIS install failed — exe build will error until 'nsis' is installed"
+fi
+export DOWNLOADS_DIR="$APP_DIR/unishield360/downloads"
+
+# 5) pm2 — one portal process serves the page, downloads AND builds the exe
+log "[6/7] PM2 restart $PM2_APP on :$APP_PORT"
 export PORT="$APP_PORT"
 if pm2 describe "$PM2_APP" >/dev/null 2>&1; then
   pm2 restart "$PM2_APP" --update-env
 else
   pm2 start "$APP_DIR/server.js" --name "$PM2_APP" --update-env
 fi
-pm2 save
-
-# 4b) self-contained exe builder (NSIS) — the "Download pre-configured .exe" button
-log "[6/7] Exe builder (NSIS on :8097)"
-if ! command -v makensis >/dev/null 2>&1; then
-  log "Installing NSIS ..."
-  (apt-get update -y >/dev/null 2>&1 && apt-get install -y nsis >/dev/null 2>&1) \
-    || log "WARN: NSIS install failed — install 'nsis' manually (exe button will error)"
-fi
-export DOWNLOADS_DIR="$APP_DIR/unishield360/downloads"
+# Drop the legacy standalone builder (port 8097) if it exists — no longer needed.
 if pm2 describe unishield-exe-builder >/dev/null 2>&1; then
-  PORT=8097 pm2 restart unishield-exe-builder --update-env
-else
-  PORT=8097 pm2 start "$APP_DIR/unishield360/build-exe-server.js" --name unishield-exe-builder --update-env
+  pm2 delete unishield-exe-builder >/dev/null 2>&1 || true
+  log "Removed legacy standalone exe builder (now in-process)"
 fi
 pm2 save
-# restore the portal port for the health check below
-export PORT="$APP_PORT"
 
-# 5) health (server HTTPS bhi ho sakta hai — dono try karo)
+# 6) health + verify the in-process exe builder sees NSIS
 log "[7/7] Health check on port :$APP_PORT$HEALTH_PATH"
 OK=0
+HEALTH_JSON=""
 for i in $(seq 1 30); do
-  if curl -kfsS "https://127.0.0.1:${APP_PORT}${HEALTH_PATH}" >/dev/null 2>&1 \
-  || curl -kfsS "http://127.0.0.1:${APP_PORT}${HEALTH_PATH}" >/dev/null 2>&1; then
-    OK=1; log "Health OK"; break
-  fi
+  HEALTH_JSON="$(curl -kfsS "https://127.0.0.1:${APP_PORT}${HEALTH_PATH}" 2>/dev/null \
+    || curl -kfsS "http://127.0.0.1:${APP_PORT}${HEALTH_PATH}" 2>/dev/null || true)"
+  if [ -n "$HEALTH_JSON" ]; then OK=1; log "Health OK"; break; fi
   sleep 2
 done
 [ "$OK" = "1" ] || die "Health check failed — 'pm2 logs $PM2_APP' dekho"
 
-if curl -fsS "http://127.0.0.1:8097/health" >/dev/null 2>&1; then
-  log "Exe builder OK (makensis ready)"
+if printf '%s' "$HEALTH_JSON" | grep -q '"makensis":"'; then
+  log "Exe builder OK (makensis ready, in-process)"
 else
-  log "WARN: Exe builder health check failed — 'pm2 logs unishield-exe-builder' dekho (NSIS installed?)"
+  log "WARN: makensis not detected — exe build will error until 'nsis' is installed"
 fi
 
 log "SUCCESS: $(git rev-parse --short HEAD) @ $(git rev-parse --abbrev-ref HEAD)"

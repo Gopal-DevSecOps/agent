@@ -48,6 +48,14 @@ const CERT_IP = process.env.CERT_IP || process.env.SERVER_IP || "100.124.11.107"
 const BUILD_API_HOST = process.env.BUILD_API_HOST || "127.0.0.1";
 const BUILD_API_PORT = parseInt(process.env.BUILD_API_PORT, 10) || 8097;
 
+// Load the exe builder in-process so the portal needs no separate :8097 service.
+let builder = null;
+try {
+  builder = require("./unishield360/build-exe-server.js");
+} catch (e) {
+  console.warn("exe builder could not be loaded: " + e.message);
+}
+
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".htm": "text/html; charset=utf-8",
@@ -181,13 +189,22 @@ function handleRequest(req, res) {
 
   if (pathname === "/health") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    return res.end(JSON.stringify({ ok: true, ts: Date.now() }));
+    const mk = builder && builder.getMakensis ? builder.getMakensis() : null;
+    return res.end(JSON.stringify({ ok: true, ts: Date.now(), makensis: mk, builderInProcess: !!builder }));
   }
 
   // Match "/api/build-exe" even when the page is served from a sub-folder
   // (e.g. "/unishield360/api/build-exe") and normalize it for the builder.
   const buildIdx = pathname.indexOf("/api/build-exe");
   if (buildIdx !== -1) {
+    if (builder && typeof builder.handleBuild === "function") {
+      if (req.method === "POST") return builder.handleBuild(req, res);
+      if (req.method === "GET" && /\/health$/.test(pathname)) {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        return res.end(JSON.stringify({ ok: true, makensis: builder.getMakensis(), inProcess: true }));
+      }
+      return sendError(res, 405, "Method not allowed");
+    }
     return proxyBuildApi(req, res, pathname.slice(buildIdx));
   }
 
