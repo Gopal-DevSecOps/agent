@@ -1,9 +1,9 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Deploy Agent · Unishield 360</title>
+<title>Deploy Agent Â· Unishield 360</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23EF843C'/%3E%3Ctext x='16' y='23' font-family='Segoe UI,Arial,sans-serif' font-size='20' font-weight='700' fill='%23ffffff' text-anchor='middle'%3EU%3C/text%3E%3C/svg%3E">
 <script src="env.config.js"></script>
 <style>
@@ -147,7 +147,7 @@
   .os-details .os-desc { font-size: 11px; color: var(--color-text-muted); margin-bottom: 6px; }
   .os-details ul { list-style: none; margin: 0 0 6px; padding: 0; }
   .os-details li { font-size: 11px; color: var(--color-text); display: flex; gap: 6px; padding: 2px 0; }
-  .os-details li::before { content: "✓"; color: var(--color-low); font-weight: 700; }
+  .os-details li::before { content: "âœ“"; color: var(--color-low); font-weight: 700; }
   .os-details .os-svc { font-size: 10px; color: var(--color-text-muted); word-break: break-all; }
   .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
@@ -212,7 +212,7 @@
   <div class="right">
     <a class="nav-label nav-link" href="https://100.124.11.107/">Dashboard</a>
     <span class="nav-label">Agents</span>
-    <button class="theme-toggle" id="themeToggle" type="button">🌙 Theme</button>
+    <button class="theme-toggle" id="themeToggle" type="button">ðŸŒ™ Theme</button>
   </div>
 </div>
 
@@ -327,11 +327,11 @@ var PACKAGES = [
   // Windows - COMBINED: Wazuh agent + Metricbeat in one installer
   { id: "msi",          os: "Windows - UniShield360 Agent + Metricbeat 7.10.2", cls: "windows", badge: "W", arch: "32/64-bit", base: MY_BASE,    file: "unishield-agent-4.14.7.exe",   install: "msi", shell: "powershell", mbver: "7.10.2",
     desc: "Full security agent with performance metrics. Output: Logstash.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["WazuhSvc", "metricbeat"] },
+    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
   // Windows - COMBINED: Wazuh agent + Metricbeat 8.10.4
   { id: "msi-8104",     os: "Windows - UniShield360 Agent + Metricbeat 8.10.4", cls: "windows", badge: "W", arch: "32/64-bit", base: MY_BASE,    file: "unishield-agent-4.14.7-8104.exe", install: "msi", shell: "powershell", mbver: "8.10.4",
     desc: "Full security agent with performance metrics. Output: Logstash.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["WazuhSvc", "metricbeat"] },
+    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
   // Windows - Metricbeat ONLY (no Wazuh agent)
   { id: "metricbeat-win", os: "Windows - Metricbeat ONLY 7.10.2", cls: "windows", badge: "M", arch: "amd64",       base: MY_BASE,    file: "unishield-metric-agent-7.10.2.exe", install: "metricbeat", shell: "powershell", mbver: "7.10.2",
     desc: "Performance metrics only, no security agent. Output: Logstash.",
@@ -343,10 +343,10 @@ var PACKAGES = [
   // Ubuntu / Debian (DEB)
   { id: "deb-amd64",    os: "Ubuntu / Debian - UniShield360 Agent", cls: "debian", badge: "D", arch: "amd64",            base: MY_BASE,    file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", shell: "bash",
     desc: "Security agent only (no metrics).",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7"], services: ["wazuh-agent"] },
+    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] },
   { id: "deb-aarch64",  os: "Ubuntu / Debian - UniShield360 Agent", cls: "debian", badge: "D", arch: "arm64 / aarch64",   base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", shell: "bash",
     desc: "Security agent only, for ARM64 devices.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7 (arm64)"], services: ["wazuh-agent"] },
+    includes: ["UniShield360 Agent 4.14.7 (arm64)"], services: ["unishield-agent"] },
   // Ubuntu / Debian - Metricbeat ONLY
   { id: "metricbeat-deb", os: "Ubuntu / Debian - Metricbeat ONLY 7.10.2", cls: "debian", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "7.10.2",
     desc: "Performance metrics only, no security agent. Output: Logstash.",
@@ -354,24 +354,24 @@ var PACKAGES = [
   // Ubuntu / Debian - COMBINED: Wazuh agent + Metricbeat 8.10.4 in one deb
   { id: "deb-combined-8104", os: "Ubuntu / Debian - UniShield360 Agent + Metricbeat 8.10.4", cls: "debian", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "8.10.4",
     desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
   // Ubuntu / Debian - COMBINED: Wazuh agent + Metricbeat 7.10.2 in one deb
   { id: "deb-combined-7102", os: "Ubuntu / Debian - UniShield360 Agent + Metricbeat 7.10.2", cls: "debian", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "7.10.2",
     desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
   { id: "metricbeat-deb-8104", os: "Ubuntu / Debian - Metricbeat ONLY 8.10.4", cls: "debian", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "8.10.4",
     desc: "Performance metrics only, no security agent. Output: Logstash.",
     includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
   // Kali Linux (Debian-based, amd64) - same .deb packages
   { id: "kali-agent", os: "Kali Linux - UniShield360 Agent", cls: "kali", badge: "D", arch: "amd64", base: MY_BASE, file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", shell: "bash",
     desc: "Security agent only (Kali is Debian-based).",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7"], services: ["wazuh-agent"] },
+    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] },
   { id: "kali-combined-7102", os: "Kali Linux - UniShield360 Agent + Metricbeat 7.10.2", cls: "kali", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "7.10.2",
     desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
   { id: "kali-combined-8104", os: "Kali Linux - UniShield360 Agent + Metricbeat 8.10.4", cls: "kali", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "8.10.4",
     desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
   { id: "kali-metric-7102", os: "Kali Linux - Metricbeat ONLY 7.10.2", cls: "kali", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "7.10.2",
     desc: "Performance metrics only, no security agent. Output: Logstash.",
     includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
@@ -381,10 +381,10 @@ var PACKAGES = [
   // CentOS / RHEL / Fedora / Amazon Linux (RPM)
   { id: "rpm-amd64",    os: "Linux RPM - UniShield360 Agent",    cls: "linux",   badge: "R",  arch: "amd64 / x86_64",   base: MY_BASE,    file: "unishield-agent-4.14.7-1.x86_64.rpm",   install: "rpm", shell: "bash",
     desc: "Security agent only (no metrics).",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7"], services: ["wazuh-agent"] },
+    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] },
   { id: "rpm-aarch64",  os: "Linux RPM - UniShield360 Agent",    cls: "linux",   badge: "R",  arch: "aarch64 / arm64",   base: WAZUH_BASE, file: "yum/wazuh-agent-4.14.7-1.aarch64.rpm", install: "rpm", shell: "bash",
     desc: "Security agent only, for ARM64 devices.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7 (aarch64)"], services: ["wazuh-agent"] },
+    includes: ["UniShield360 Agent 4.14.7 (aarch64)"], services: ["unishield-agent"] },
   // Linux RPM - Metricbeat ONLY
   { id: "metricbeat-rpm", os: "Linux RPM - Metricbeat ONLY 7.10.2",       cls: "linux",   badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent-7.10.2-1.x86_64.rpm", install: "metricbeat-linux", shell: "bash", mbver: "7.10.2",
     desc: "Performance metrics only, no security agent. Output: Logstash.",
@@ -395,10 +395,10 @@ var PACKAGES = [
   // macOS
   { id: "macos-intel",  os: "macOS - UniShield360 Agent",         cls: "macos",   badge: "A", arch: "Intel",              base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.intel64.pkg", install: "pkg", shell: "bash",
     desc: "Security agent only, for Intel Macs.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7"], services: ["wazuh-agent"] },
+    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] },
   { id: "macos-arm",    os: "macOS - UniShield360 Agent",         cls: "macos",   badge: "A", arch: "Apple silicon",      base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.arm64.pkg",   install: "pkg", shell: "bash",
     desc: "Security agent only, for Apple Silicon Macs.",
-    includes: ["UniShield360 / Wazuh Agent 4.14.7"], services: ["wazuh-agent"] }
+    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] }
 ];
 
 var selectedId = "deb-amd64";
@@ -539,7 +539,7 @@ function linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) {
       '<div class="os-name">' + p.os + '</div>' +
       '<div class="os-arch">' + p.arch + '</div>' +
       '<div class="os-file">' + p.file + '</div>' +
-      '<button class="os-toggle" type="button"><span class="chev">▸</span> What\'s included</button>' +
+      '<button class="os-toggle" type="button"><span class="chev">â–¸</span> What\'s included</button>' +
       '<div class="os-details">' +
         (p.desc ? '<div class="os-desc">' + p.desc + '</div>' : '') +
         '<ul>' + includes + '</ul>' +
@@ -722,7 +722,7 @@ function renderAll() {
 }
 
 // Download the actual packaged installer file for the selected system
-// (Windows .exe / .msi, Linux .deb / .rpm) directly — no build API needed.
+// (Windows .exe / .msi, Linux .deb / .rpm) directly â€” no build API needed.
 function downloadInstaller() {
   var p = getPkg();
   var url = p.base + "/" + p.file;
@@ -750,7 +750,7 @@ function downloadBlobFile(filename, blob) {
 
 // Ask the build server to produce a self-contained, pre-configured .exe that
 // has the installer AND the current UI configuration (manager, ports, protocol,
-// agent name, groups, Logstash output) baked in. Only an .exe is downloaded —
+// agent name, groups, Logstash output) baked in. Only an .exe is downloaded â€”
 // there is no script fallback.
 function buildPreconfiguredExe() {
   var ip = document.getElementById("serverIp").value.trim();
@@ -782,7 +782,7 @@ function buildPreconfiguredExe() {
   }).then(function(blob){
     downloadBlobFile(name, blob);
     if (btn) btn.textContent = old;
-    if (nb) nb.textContent = "Downloaded " + name + ". Run it as Administrator on the target Windows machine — the installer and all settings are already baked in.";
+    if (nb) nb.textContent = "Downloaded " + name + ". Run it as Administrator on the target Windows machine â€” the installer and all settings are already baked in.";
   }).catch(function(e){
     if (btn) btn.textContent = old;
     var msg = e && e.message ? e.message : String(e);
@@ -791,7 +791,7 @@ function buildPreconfiguredExe() {
             "This page must be served by the portal server (run 'npm start' and open http://<server>:3096/deploy-agent.html); " +
             "a plain static file server cannot build the .exe.";
     }
-    if (nb) { nb.style.display = ""; nb.textContent = "Exe build failed — " + msg + " No installer was downloaded."; }
+    if (nb) { nb.style.display = ""; nb.textContent = "Exe build failed â€” " + msg + " No installer was downloaded."; }
   });
   return false;
 }
@@ -848,7 +848,7 @@ document.getElementById("copyBtn").onclick = function(){
   function paint(){
     if (!btn) return;
     var dark = root.getAttribute("data-theme") === "dark";
-    btn.textContent = dark ? "🌙 Theme" : "☀️ Theme";
+    btn.textContent = dark ? "ðŸŒ™ Theme" : "â˜€ï¸ Theme";
   }
   if (btn) btn.addEventListener("click", function(){
     var dark = root.getAttribute("data-theme") === "dark";
