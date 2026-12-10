@@ -1,10 +1,11 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Deploy Agent Â· Unishield 360</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23EF843C'/%3E%3Ctext x='16' y='23' font-family='Segoe UI,Arial,sans-serif' font-size='20' font-weight='700' fill='%23ffffff' text-anchor='middle'%3EU%3C/text%3E%3C/svg%3E">
+<title>Deploy Agent - Unishield 360</title>
+<link rel="icon" type="image/png" href="https://unishield360.com/wp-content/uploads/2024/08/Unishield-logo-Favicon-e1723102667824.png">
+<link rel="apple-touch-icon" href="https://unishield360.com/wp-content/uploads/2024/08/Unishield-logo-Favicon-e1723102667824.png">
 <script src="env.config.js"></script>
 <style>
   /* ===== Unishield 360 design tokens (mirrors the main dashboard) ===== */
@@ -147,7 +148,7 @@
   .os-details .os-desc { font-size: 11px; color: var(--color-text-muted); margin-bottom: 6px; }
   .os-details ul { list-style: none; margin: 0 0 6px; padding: 0; }
   .os-details li { font-size: 11px; color: var(--color-text); display: flex; gap: 6px; padding: 2px 0; }
-  .os-details li::before { content: "âœ“"; color: var(--color-low); font-weight: 700; }
+  .os-details li::before { content: "\2713"; color: var(--color-low); font-weight: 700; }
   .os-details .os-svc { font-size: 10px; color: var(--color-text-muted); word-break: break-all; }
   .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
@@ -212,7 +213,7 @@
   <div class="right">
     <a class="nav-label nav-link" href="https://100.124.11.107/">Dashboard</a>
     <span class="nav-label">Agents</span>
-    <button class="theme-toggle" id="themeToggle" type="button">ðŸŒ™ Theme</button>
+    <button class="theme-toggle" id="themeToggle" type="button">Theme</button>
   </div>
 </div>
 
@@ -539,7 +540,7 @@ function linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) {
       '<div class="os-name">' + p.os + '</div>' +
       '<div class="os-arch">' + p.arch + '</div>' +
       '<div class="os-file">' + p.file + '</div>' +
-      '<button class="os-toggle" type="button"><span class="chev">â–¸</span> What\'s included</button>' +
+      '<button class="os-toggle" type="button"><span class="chev">&#9656;</span> What\'s included</button>' +
       '<div class="os-details">' +
         (p.desc ? '<div class="os-desc">' + p.desc + '</div>' : '') +
         '<ul>' + includes + '</ul>' +
@@ -722,7 +723,7 @@ function renderAll() {
 }
 
 // Download the actual packaged installer file for the selected system
-// (Windows .exe / .msi, Linux .deb / .rpm) directly â€” no build API needed.
+// (Windows .exe / .msi, Linux .deb / .rpm) directly - no build API needed.
 function downloadInstaller() {
   var p = getPkg();
   var url = p.base + "/" + p.file;
@@ -750,7 +751,7 @@ function downloadBlobFile(filename, blob) {
 
 // Ask the build server to produce a self-contained, pre-configured .exe that
 // has the installer AND the current UI configuration (manager, ports, protocol,
-// agent name, groups, Logstash output) baked in. Only an .exe is downloaded â€”
+// agent name, groups, Logstash output) baked in. Only an .exe is downloaded -
 // there is no script fallback.
 function buildPreconfiguredExe() {
   var ip = document.getElementById("serverIp").value.trim();
@@ -782,7 +783,7 @@ function buildPreconfiguredExe() {
   }).then(function(blob){
     downloadBlobFile(name, blob);
     if (btn) btn.textContent = old;
-    if (nb) nb.textContent = "Downloaded " + name + ". Run it as Administrator on the target Windows machine â€” the installer and all settings are already baked in.";
+    if (nb) nb.textContent = "Downloaded " + name + ". Run it as Administrator on the target Windows machine - the installer and all settings are already baked in.";
   }).catch(function(e){
     if (btn) btn.textContent = old;
     var msg = e && e.message ? e.message : String(e);
@@ -791,7 +792,7 @@ function buildPreconfiguredExe() {
             "This page must be served by the portal server (run 'npm start' and open http://<server>:3096/deploy-agent.html); " +
             "a plain static file server cannot build the .exe.";
     }
-    if (nb) { nb.style.display = ""; nb.textContent = "Exe build failed â€” " + msg + " No installer was downloaded."; }
+    if (nb) { nb.style.display = ""; nb.textContent = "Exe build failed - " + msg + " No installer was downloaded."; }
   });
   return false;
 }
@@ -848,7 +849,7 @@ document.getElementById("copyBtn").onclick = function(){
   function paint(){
     if (!btn) return;
     var dark = root.getAttribute("data-theme") === "dark";
-    btn.textContent = dark ? "ðŸŒ™ Theme" : "â˜€ï¸ Theme";
+    btn.textContent = dark ? "Theme: Dark" : "Theme: Light";
   }
   if (btn) btn.addEventListener("click", function(){
     var dark = root.getAttribute("data-theme") === "dark";
