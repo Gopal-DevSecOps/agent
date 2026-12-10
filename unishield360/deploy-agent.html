@@ -120,6 +120,7 @@
   }
   .os-badge.linux { background: #f59e0b; }
   .os-badge.debian { background: var(--color-critical); }
+  .os-badge.kali { background: #268BEE; }
   .os-badge.windows { background: var(--color-info); }
   .os-badge.macos { background: #6e6e6e; }
   .os-card .os-name { font-size: 13px; font-weight: 600; }
@@ -351,6 +352,22 @@ var PACKAGES = [
     desc: "Full security agent with performance metrics in one package. Output: Logstash.",
     includes: ["UniShield360 / Wazuh Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
   { id: "metricbeat-deb-8104", os: "Ubuntu / Debian - Metricbeat ONLY 8.10.4", cls: "debian", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "8.10.4",
+    desc: "Performance metrics only, no security agent. Output: Logstash.",
+    includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
+  // Kali Linux (Debian-based, amd64) - same .deb packages
+  { id: "kali-agent", os: "Kali Linux - UniShield360 Agent", cls: "kali", badge: "D", arch: "amd64", base: MY_BASE, file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", shell: "bash",
+    desc: "Security agent only (Kali is Debian-based).",
+    includes: ["UniShield360 / Wazuh Agent 4.14.7"], services: ["wazuh-agent"] },
+  { id: "kali-combined-7102", os: "Kali Linux - UniShield360 Agent + Metricbeat 7.10.2", cls: "kali", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "7.10.2",
+    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
+    includes: ["UniShield360 / Wazuh Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+  { id: "kali-combined-8104", os: "Kali Linux - UniShield360 Agent + Metricbeat 8.10.4", cls: "kali", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "8.10.4",
+    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
+    includes: ["UniShield360 / Wazuh Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+  { id: "kali-metric-7102", os: "Kali Linux - Metricbeat ONLY 7.10.2", cls: "kali", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "7.10.2",
+    desc: "Performance metrics only, no security agent. Output: Logstash.",
+    includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
+  { id: "kali-metric-8104", os: "Kali Linux - Metricbeat ONLY 8.10.4", cls: "kali", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "8.10.4",
     desc: "Performance metrics only, no security agent. Output: Logstash.",
     includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
   // CentOS / RHEL / Fedora / Amazon Linux (RPM)
