@@ -627,7 +627,7 @@ function buildCommand() {
     if (name) env += " WAZUH_AGENT_NAME='" + name + "'";
     if (groups.length) env += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
     if (p.install === "rpm") return "# Step 1.1 - Download and install the agent\n" +
-      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " rpm -ihv " + p.file + "\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " dnf install -y ./" + p.file + "\n" +
       "# Step 1.2 - Enable and start the agent service\n" +
       "sudo systemctl enable --now wazuh-agent";
     if (p.install === "deb") return "# Step 1.1 - Download and install the agent\n" +
@@ -681,7 +681,7 @@ function buildCommand() {
     var rlsHost = getLsHost(ip);
     var rpmMbPatch = linuxOutputPatch(p.file, rosUrl, rosUser, rosPass, rmbIndex, rlsHost);
     return "# Step 1.1 - Download and install the combined agent (Wazuh + Metricbeat)\n" +
-      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + renv + " rpm -ihv " + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + renv + " dnf install -y ./" + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
       rpmMbPatch +
       "# Step 1.5 - Show service status\n" +
       "systemctl status wazuh-agent unishield-metric-agent";
@@ -751,7 +751,7 @@ function buildCommand() {
     }
     if (p.install === "metricbeat-linux" && /\.rpm$/.test(p.file)) {
       return "# Step 1.1 - Download and install the Metricbeat agent\n" +
-        "curl -sk -o " + p.file + " '" + url + "' && sudo rpm -ihv " + p.file + "\n" +
+        "curl -sk -o " + p.file + " '" + url + "' && sudo dnf install -y ./" + p.file + "\n" +
         linuxPatch +
         "# Step 1.5 - Show service status\n" +
         "systemctl status unishield-metric-agent";
