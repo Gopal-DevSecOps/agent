@@ -72,7 +72,30 @@ rm -rf "$ROOT/usr/share/metricbeat" "$ROOT/etc/systemd/system/metricbeat.service
        "$ROOT/usr/lib/systemd/system/metricbeat.service" "$ROOT/etc/metricbeat/metricbeat.reference.yml" 2>/dev/null || true
 
 echo ">> building file list"
-( cd "$ROOT" && find . \( -type f -o -type l \) -printf '/%P\n' | sort ) > "$WORK/filelist"
+# Use the agent package's own file list (includes the empty dirs such as
+# /var/ossec/logs that its %post relies on), keeping only entries present in
+# the staged tree. Then append the Metricbeat additions.
+: > "$WORK/filelist"
+rpm -qpl "$WORK/agent.rpm" 2>/dev/null | while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  if [ -e "$ROOT$p" ] || [ -L "$ROOT$p" ]; then
+    printf '%s\n' "$p"
+  fi
+done >> "$WORK/filelist"
+for p in \
+  /etc/metricbeat \
+  /etc/metricbeat/metricbeat.yml \
+  /etc/metricbeat/modules.d \
+  /etc/metricbeat/modules.d/system.yml \
+  /etc/systemd/system/unishield-metric-agent.service \
+  /usr/share/metricbeat-oss \
+  /usr/share/metricbeat-oss/metricbeat \
+  /usr/share/metricbeat-oss/modules.d \
+  /usr/share/metricbeat-oss/modules.d/system.yml \
+  /var/log/metricbeat ; do
+  printf '%s\n' "$p" >> "$WORK/filelist"
+done
+sort -u "$WORK/filelist" -o "$WORK/filelist"
 
 echo ">> extracting agent scriptlets"
 rpm -qp --scripts "$WORK/agent.rpm" > "$WORK/scripts.txt" 2>/dev/null || true
@@ -85,16 +108,26 @@ import sys, re, os
 scripts_path, filelist_path, arch, name, version, release, src_root, out = sys.argv[1:9]
 
 lines = open(scripts_path, encoding='utf-8', errors='replace').read().splitlines()
-sections = {'pre': '', 'post': '', 'preun': '', 'postun': ''}
+# rpm -qp --scripts prints "preinstall/postinstall/.../posttrans scriptlet (using ...):"
+# headers. Detect every header generically so vendor bodies never leak into
+# the previous section (this previously corrupted %post with a posttrans header).
+header_re = re.compile(r'^([A-Za-z]+)\s+scriptlet\b.*:\s*$')
+name_map = {
+    'preinstall': 'pre',
+    'postinstall': 'post',
+    'preuninstall': 'preun',
+    'postuninstall': 'postun',
+    'pretrans': 'pretrans',
+    'posttrans': 'posttrans',
+}
+sections = {'pre': '', 'post': '', 'preun': '', 'postun': '', 'pretrans': '', 'posttrans': ''}
 cur = None
 for line in lines:
-    m = re.match(r'^(pre|post|preun|postun)(?:install|uninstall)? scriptlet', line, re.I)
+    m = header_re.match(line.strip())
     if m:
-        cur = m.group(1).lower()
+        cur = name_map.get(m.group(1).lower())
         continue
     if cur:
-        if re.match(r'^\(using .*\):$', line.strip()):
-            continue
         sections[cur] += line + '\n'
 
 files = [l for l in open(filelist_path, encoding='utf-8').read().splitlines() if l.strip()]
@@ -133,7 +166,7 @@ mkdir -p %{{buildroot}}
 cp -a {src_root}/. %{{buildroot}}/
 """
 
-for tag in ('pre', 'post', 'preun', 'postun'):
+for tag in ('pre', 'post', 'preun', 'postun', 'pretrans', 'posttrans'):
     body = sections[tag].strip('\n')
     if tag == 'post':
         body = (body + post_extra).strip('\n')
@@ -142,11 +175,6 @@ for tag in ('pre', 'post', 'preun', 'postun'):
 
 spec += f"""
 %files -f {filelist_path}
-%dir /etc/metricbeat
-%dir /etc/metricbeat/modules.d
-%dir /usr/share/metricbeat-oss
-%dir /usr/share/metricbeat-oss/modules.d
-%dir /var/log/metricbeat
 
 %changelog
 * Fri Dec 11 2026 UniShield <support@unishield360.com> - {version}-{release}
