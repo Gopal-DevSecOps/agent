@@ -115,7 +115,6 @@ Version: {version}
 Release: {release}
 Summary: UniShield360 Agent + Metricbeat OSS (combined)
 License: Proprietary
-BuildArch: {arch}
 AutoReqProv: yes
 Conflicts: wazuh-agent, metricbeat, unishield-agent, unishield-metric-agent
 Obsoletes: wazuh-agent, metricbeat, unishield-agent, unishield-metric-agent
@@ -159,7 +158,13 @@ print('spec written:', out)
 PY
 
 echo ">> rpmbuild ($ARCH)"
-rpmbuild --define "_topdir $WORK/rpmbuild" --target "$ARCH" -bb "$SPEC"
+# Cross-arch builds (e.g. aarch64 on an x86_64 host) cannot run the host's
+# brp-strip on foreign ELF payloads, so skip the post-install processing there.
+RPMBUILD_EXTRA=()
+if [ "$ARCH" != "$(uname -m)" ]; then
+  RPMBUILD_EXTRA+=(--define '__os_install_post %{nil}')
+fi
+rpmbuild --define "_topdir $WORK/rpmbuild" --target "$ARCH" "${RPMBUILD_EXTRA[@]}" -bb "$SPEC"
 
 mkdir -p "$OUT_DIR"
 RPM_FILE="$(find "$WORK/rpmbuild/RPMS" -type f -name "$NAME-$VERSION-$RELEASE.$ARCH.rpm" -print -quit)"
