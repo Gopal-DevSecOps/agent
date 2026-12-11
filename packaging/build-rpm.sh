@@ -202,9 +202,13 @@ OUT_RPM="$OUT_DIR/$(basename "$RPM_FILE")"
 
 echo ">> verify"
 rpm -qpi "$OUT_RPM" | egrep -i '^(Name|Version|Release|Architecture|Summary)' || true
-echo "-- files (first 20) --"
-rpm -qpl "$OUT_RPM" | head -n 20
-echo "-- scripts --"
-rpm -qp --scripts "$OUT_RPM" | head -n 40
+echo "-- scriptlet sections (must include posttrans separately) --"
+rpm -qp --scripts "$OUT_RPM" | grep -nE '^[A-Za-z]+ scriptlet' || true
+echo "-- critical dirs (logs/tmp/queue must be present) --"
+if rpm -qpl "$OUT_RPM" | grep -qE '^/var/ossec/(logs|tmp)(/|$)'; then
+  rpm -qpl "$OUT_RPM" | grep -E '^/var/ossec/(logs|tmp|queue)(/|$)'
+else
+  echo "WARNING: /var/ossec logs/tmp dirs missing from package" >&2
+fi
 
 echo "DONE: $OUT_RPM"
