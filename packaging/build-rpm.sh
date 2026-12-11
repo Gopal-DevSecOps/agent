@@ -60,7 +60,8 @@ echo ">> staging UniShield metricbeat layout"
 mkdir -p "$ROOT/usr/share/metricbeat-oss/modules.d" \
          "$ROOT/etc/metricbeat/modules.d" \
          "$ROOT/etc/systemd/system" \
-         "$ROOT/var/log/metricbeat"
+         "$ROOT/var/log/metricbeat" \
+         "$ROOT/var/lib/metricbeat"
 install -m 0755 "$MB_BIN" "$ROOT/usr/share/metricbeat-oss/metricbeat"
 install -m 0644 "$TPL/metricbeat.yml" "$ROOT/etc/metricbeat/metricbeat.yml"
 install -m 0644 "$TPL/system.yml"     "$ROOT/etc/metricbeat/modules.d/system.yml"
@@ -92,7 +93,8 @@ for p in \
   /usr/share/metricbeat-oss/metricbeat \
   /usr/share/metricbeat-oss/modules.d \
   /usr/share/metricbeat-oss/modules.d/system.yml \
-  /var/log/metricbeat ; do
+  /var/log/metricbeat \
+  /var/lib/metricbeat ; do
   printf '%s\n' "$p" >> "$WORK/filelist"
 done
 sort -u "$WORK/filelist" -o "$WORK/filelist"
@@ -100,12 +102,18 @@ sort -u "$WORK/filelist" -o "$WORK/filelist"
 echo ">> extracting agent scriptlets"
 rpm -qp --scripts "$WORK/agent.rpm" > "$WORK/scripts.txt" 2>/dev/null || true
 
+echo ">> capturing source file ownership"
+# RPM stores the authoritative owner/group/mode in its header, NOT in the cpio
+# payload. Without this, the rebuilt package installs everything as root:root and
+# the Wazuh agent (runs as user wazuh) cannot read /var/ossec/etc/ossec.conf.
+rpm -qp --dump "$WORK/agent.rpm" 2>/dev/null > "$WORK/agent.dump" || true
+
 mkdir -p "$WORK/rpmbuild"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 SPEC="$WORK/rpmbuild/SPECS/$NAME.spec"
 
-python3 - "$WORK/scripts.txt" "$WORK/filelist" "$ARCH" "$NAME" "$VERSION" "$RELEASE" "$ROOT" "$SPEC" <<'PY'
+python3 - "$WORK/scripts.txt" "$WORK/filelist" "$WORK/agent.dump" "$ARCH" "$NAME" "$VERSION" "$RELEASE" "$ROOT" "$SPEC" <<'PY'
 import sys, re, os
-scripts_path, filelist_path, arch, name, version, release, src_root, out = sys.argv[1:9]
+scripts_path, filelist_path, dump_path, arch, name, version, release, src_root, out = sys.argv[1:10]
 
 lines = open(scripts_path, encoding='utf-8', errors='replace').read().splitlines()
 # rpm -qp --scripts prints "preinstall/postinstall/.../posttrans scriptlet (using ...):"
@@ -132,6 +140,54 @@ for line in lines:
 
 files = [l for l in open(filelist_path, encoding='utf-8').read().splitlines() if l.strip()]
 
+# Parse the source RPM's per-path ownership/mode (authoritative metadata).
+def _octal(s):
+    try:
+        return int(s, 8)
+    except (TypeError, ValueError):
+        return 0
+
+src_attrs = {}
+try:
+    for dline in open(dump_path, encoding='utf-8', errors='replace').read().splitlines():
+        parts = dline.split()
+        if len(parts) < 7:
+            continue
+        p, mode, owner, group = parts[0], parts[4], parts[5], parts[6]
+        m = _octal(mode)
+        src_attrs[p] = ('%04o' % (m & 0o7777), owner, group, bool(m & 0o040000))
+except FileNotFoundError:
+    pass
+
+# Ownership for the Metricbeat additions (not present in the source RPM).
+addon_attrs = {
+    '/etc/metricbeat': ('0755', 'root', 'root', True),
+    '/etc/metricbeat/metricbeat.yml': ('0644', 'root', 'root', False),
+    '/etc/metricbeat/modules.d': ('0755', 'root', 'root', True),
+    '/etc/metricbeat/modules.d/system.yml': ('0644', 'root', 'root', False),
+    '/etc/systemd/system/unishield-metric-agent.service': ('0644', 'root', 'root', False),
+    '/usr/share/metricbeat-oss': ('0755', 'root', 'root', True),
+    '/usr/share/metricbeat-oss/metricbeat': ('0755', 'root', 'root', False),
+    '/usr/share/metricbeat-oss/modules.d': ('0755', 'root', 'root', True),
+    '/usr/share/metricbeat-oss/modules.d/system.yml': ('0644', 'root', 'root', False),
+    '/var/log/metricbeat': ('0755', 'root', 'root', True),
+    '/var/lib/metricbeat': ('0755', 'root', 'root', True),
+}
+
+file_entries = []
+for p in files:
+    if p in src_attrs:
+        perm, owner, group, isdir = src_attrs[p]
+    elif p in addon_attrs:
+        perm, owner, group, isdir = addon_attrs[p]
+    else:
+        isdir = os.path.isdir(os.path.join(src_root, p.lstrip('/')))
+        perm, owner, group = ('0755', 'root', 'root') if isdir else ('0644', 'root', 'root')
+    tag = '%dir ' if isdir else ''
+    file_entries.append('%%attr(%s,%s,%s) %s%s' % (perm, owner, group, tag, p))
+
+files_block = '\n'.join(file_entries)
+
 post_extra = """
 systemctl daemon-reload >/dev/null 2>&1 || :
 systemctl enable wazuh-agent >/dev/null 2>&1 || :
@@ -149,6 +205,7 @@ Release: {release}
 Summary: UniShield360 Agent + Metricbeat OSS (combined)
 License: Proprietary
 AutoReqProv: yes
+Requires: procps-ng
 Conflicts: wazuh-agent, metricbeat, unishield-agent, unishield-metric-agent
 Obsoletes: wazuh-agent, metricbeat, unishield-agent, unishield-metric-agent
 Provides: unishield-agent, unishield-metric-agent
@@ -174,7 +231,8 @@ for tag in ('pre', 'post', 'preun', 'postun', 'pretrans', 'posttrans'):
         spec += f"\n%{tag}\n{body}\n"
 
 spec += f"""
-%files -f {filelist_path}
+%files
+{files_block}
 
 %changelog
 * Fri Dec 11 2026 UniShield <support@unishield360.com> - {version}-{release}
