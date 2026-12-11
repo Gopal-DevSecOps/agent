@@ -224,12 +224,49 @@
 
   <div class="step-head">
     <div class="step-badge active">1</div>
-    <div><div class="step-title">Select the package to download and install</div><div class="step-desc">Choose your system and architecture.</div></div>
+    <div><div class="step-title">Select Installer Platform</div><div class="step-desc">Choose your operating system and architecture.</div></div>
   </div>
-  <div class="os-grid" id="osGrid"></div>
+  <div class="form-grid">
+    <div class="field">
+      <label>Installer Platform</label>
+      <select id="platformSelect">
+        <optgroup label="Linux">
+          <option value="rpm-amd64">RPM amd64</option>
+          <option value="rpm-aarch64">RPM aarch64</option>
+          <option value="deb-amd64">DEB amd64</option>
+          <option value="deb-aarch64">DEB aarch64</option>
+        </optgroup>
+        <optgroup label="Windows">
+          <option value="msi-32">MSI 32-bit</option>
+          <option value="msi-64">MSI 64-bit</option>
+        </optgroup>
+        <optgroup label="macOS">
+          <option value="macos-intel">Intel</option>
+          <option value="macos-arm">Apple Silicon</option>
+        </optgroup>
+      </select>
+    </div>
+  </div>
 
   <div class="step-head">
     <div class="step-badge">2</div>
+    <div><div class="step-title">Select Package</div><div class="step-desc">Choose Agent Only, Metricbeat Only, or Combined.</div></div>
+  </div>
+  <div class="form-grid">
+    <div class="field">
+      <label>Package</label>
+      <select id="packageSelect">
+        <option value="agent">Agent Only</option>
+        <option value="metricbeat-7102">Metricbeat Only 7.10.2</option>
+        <option value="metricbeat-8104">Metricbeat Only 8.10.4</option>
+        <option value="combined-7102">Combined - Agent + Metricbeat 7.10.2</option>
+        <option value="combined-8104">Combined - Agent + Metricbeat 8.10.4</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="step-head">
+    <div class="step-badge">3</div>
     <div><div class="step-title">Configure the agent</div><div class="step-desc">Set the Unishield 360 server address the agent will report to.</div></div>
   </div>
   <div class="form-grid">
@@ -246,7 +283,7 @@
   </div>
 
   <div class="step-head">
-    <div class="step-badge">3</div>
+    <div class="step-badge">4</div>
     <div><div class="step-title">Environment / advanced options</div><div class="step-desc">Customize ports, credentials, or protocol for this deployment.</div></div>
   </div>
   <div id="advFields" class="form-grid">
@@ -296,7 +333,7 @@
   </div>
 
   <div class="step-head">
-    <div class="step-badge">4</div>
+    <div class="step-badge">5</div>
     <div><div class="step-title">Select one or more existing groups</div><div class="step-desc">Assign the agent to a configuration group (optional).</div></div>
   </div>
   <div class="chips" id="groupChips">
@@ -306,7 +343,7 @@
   </div>
 
   <div class="step-head">
-    <div class="step-badge">5</div>
+    <div class="step-badge">6</div>
     <div><div class="step-title">Run the following command to download and install the agent</div><div class="step-desc">You will need administrator privileges. Copy and run in a terminal on the target system.</div></div>
   </div>
   <div class="cmd-box">
@@ -325,103 +362,96 @@ var PAGE_DIR  = window.location.pathname.replace(/[^/]*$/, "");         // folde
 var MY_BASE   = ORIGIN + PAGE_DIR + "downloads";                       // Unishield 360 (built from our source)
 var WAZUH_BASE = "https://packages.wazuh.com/4.x";                  // Official Wazuh prebuilt packages
 
-var PACKAGES = [
-  // ===== TOP SECTION: UniShield360 Agent + Metricbeat 7.10.2 (all platforms) =====
-  { id: "combined-deb-amd64", os: "DEB amd64 - UniShield360 Agent + Metricbeat 7.10.2", cls: "combined", badge: "C", arch: "amd64 / x86_64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "7.10.2",
-    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
-  { id: "combined-deb-arm64", os: "DEB arm64 - UniShield360 Agent + Metricbeat 7.10.2", cls: "combined", badge: "C", arch: "arm64 / aarch64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb", install: "deb-combined", shell: "bash", mbver: "7.10.2",
-    desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7 (arm64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
-  { id: "combined-rpm-amd64", os: "RPM amd64 - UniShield360 Agent + Metricbeat 7.10.2", cls: "combined", badge: "C", arch: "x86_64 / amd64", base: MY_BASE, file: "unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm", install: "rpm-combined", shell: "bash", mbver: "7.10.2",
-    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
-  { id: "combined-rpm-aarch64", os: "RPM aarch64 - UniShield360 Agent + Metricbeat 7.10.2", cls: "combined", badge: "C", arch: "aarch64 / arm64", base: MY_BASE, file: "unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm", install: "rpm-combined", shell: "bash", mbver: "7.10.2",
-    desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7 (aarch64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
-  // Windows - COMBINED: Wazuh agent + Metricbeat in one installer
-  { id: "msi",          os: "Windows - UniShield360 Agent + Metricbeat 7.10.2", cls: "windows", badge: "W", arch: "32/64-bit", base: MY_BASE,    file: "unishield-agent-4.14.7.exe",   install: "msi", shell: "powershell", mbver: "7.10.2",
-    desc: "Full security agent with performance metrics. Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
-  // Windows - COMBINED: Wazuh agent + Metricbeat 8.10.4
-  { id: "msi-8104",     os: "Windows - UniShield360 Agent + Metricbeat 8.10.4", cls: "windows", badge: "W", arch: "32/64-bit", base: MY_BASE,    file: "unishield-agent-4.14.7-8104.exe", install: "msi", shell: "powershell", mbver: "8.10.4",
-    desc: "Full security agent with performance metrics. Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
-  // Windows - Metricbeat ONLY (no Wazuh agent)
-  { id: "metricbeat-win", os: "Windows - Metricbeat ONLY 7.10.2", cls: "windows", badge: "M", arch: "amd64",       base: MY_BASE,    file: "unishield-metric-agent-7.10.2.exe", install: "metricbeat", shell: "powershell", mbver: "7.10.2",
-    desc: "Performance metrics only, no security agent. Output: Logstash.",
-    includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["metricbeat"] },
-  // Windows - Metricbeat ONLY 8.10.4 (Logstash-compatible)
-  { id: "metricbeat-win-8104", os: "Windows - Metricbeat ONLY 8.10.4", cls: "windows", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent-8.10.4.exe", install: "metricbeat", shell: "powershell", mbver: "8.10.4",
-    desc: "Performance metrics only, no security agent. Output: Logstash.",
-    includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["metricbeat"] },
-  // Ubuntu / Debian (DEB)
-  { id: "deb-amd64",    os: "Ubuntu / Debian - UniShield360 Agent", cls: "debian", badge: "D", arch: "amd64",            base: MY_BASE,    file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", shell: "bash",
-    desc: "Security agent only (no metrics).",
-    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] },
-  { id: "deb-aarch64",  os: "Ubuntu / Debian - UniShield360 Agent", cls: "debian", badge: "D", arch: "arm64 / aarch64",   base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", shell: "bash",
-    desc: "Security agent only, for ARM64 devices.",
-    includes: ["UniShield360 Agent 4.14.7 (arm64)"], services: ["unishield-agent"] },
-  // Ubuntu / Debian - Metricbeat ONLY
-  { id: "metricbeat-deb", os: "Ubuntu / Debian - Metricbeat ONLY 7.10.2", cls: "debian", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "7.10.2",
-    desc: "Performance metrics only, no security agent. Output: Logstash.",
-    includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
-  // Ubuntu / Debian - COMBINED: Wazuh agent + Metricbeat 8.10.4 in one deb
-  { id: "deb-combined-8104", os: "Ubuntu / Debian - UniShield360 Agent + Metricbeat 8.10.4", cls: "debian", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "8.10.4",
-    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
-  // Ubuntu / Debian - COMBINED: Wazuh agent + Metricbeat 7.10.2 in one deb
-  { id: "deb-combined-7102", os: "Ubuntu / Debian - UniShield360 Agent + Metricbeat 7.10.2", cls: "debian", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "7.10.2",
-    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
-  { id: "metricbeat-deb-8104", os: "Ubuntu / Debian - Metricbeat ONLY 8.10.4", cls: "debian", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "8.10.4",
-    desc: "Performance metrics only, no security agent. Output: Logstash.",
-    includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
-  // Kali Linux (Debian-based, amd64) - same .deb packages
-  { id: "kali-agent", os: "Kali Linux - UniShield360 Agent", cls: "kali", badge: "D", arch: "amd64", base: MY_BASE, file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", shell: "bash",
-    desc: "Security agent only (Kali is Debian-based).",
-    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] },
-  { id: "kali-combined-7102", os: "Kali Linux - UniShield360 Agent + Metricbeat 7.10.2", cls: "kali", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "7.10.2",
-    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
-  { id: "kali-combined-8104", os: "Kali Linux - UniShield360 Agent + Metricbeat 8.10.4", cls: "kali", badge: "C", arch: "amd64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "8.10.4",
-    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
-    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
-  { id: "kali-metric-7102", os: "Kali Linux - Metricbeat ONLY 7.10.2", cls: "kali", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "7.10.2",
-    desc: "Performance metrics only, no security agent. Output: Logstash.",
-    includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
-  { id: "kali-metric-8104", os: "Kali Linux - Metricbeat ONLY 8.10.4", cls: "kali", badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", shell: "bash", mbver: "8.10.4",
-    desc: "Performance metrics only, no security agent. Output: Logstash.",
-    includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
-  // CentOS / RHEL / Fedora / Amazon Linux (RPM)
-  { id: "rpm-amd64",    os: "Linux RPM - UniShield360 Agent",    cls: "linux",   badge: "R",  arch: "amd64 / x86_64",   base: MY_BASE,    file: "unishield-agent-4.14.7-1.x86_64.rpm",   install: "rpm", shell: "bash",
-    desc: "Security agent only (no metrics).",
-    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] },
-  { id: "rpm-aarch64",  os: "Linux RPM - UniShield360 Agent",    cls: "linux",   badge: "R",  arch: "aarch64 / arm64",   base: WAZUH_BASE, file: "yum/wazuh-agent-4.14.7-1.aarch64.rpm", install: "rpm", shell: "bash",
-    desc: "Security agent only, for ARM64 devices.",
-    includes: ["UniShield360 Agent 4.14.7 (aarch64)"], services: ["unishield-agent"] },
-  // Linux RPM - Metricbeat ONLY
-  { id: "metricbeat-rpm", os: "Linux RPM - Metricbeat ONLY 7.10.2",       cls: "linux",   badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent-7.10.2-1.x86_64.rpm", install: "metricbeat-linux", shell: "bash", mbver: "7.10.2",
-    desc: "Performance metrics only, no security agent. Output: Logstash.",
-    includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
-  { id: "metricbeat-rpm-8104", os: "Linux RPM - Metricbeat ONLY 8.10.4",       cls: "linux",   badge: "M", arch: "amd64", base: MY_BASE, file: "unishield-metric-agent-8.10.4-1.x86_64.rpm", install: "metricbeat-linux", shell: "bash", mbver: "8.10.4",
-    desc: "Performance metrics only, no security agent. Output: Logstash.",
-    includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
-  // macOS
-  { id: "macos-intel",  os: "macOS - UniShield360 Agent",         cls: "macos",   badge: "A", arch: "Intel",              base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.intel64.pkg", install: "pkg", shell: "bash",
-    desc: "Security agent only, for Intel Macs.",
-    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] },
-  { id: "macos-arm",    os: "macOS - UniShield360 Agent",         cls: "macos",   badge: "A", arch: "Apple silicon",      base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.arm64.pkg",   install: "pkg", shell: "bash",
-    desc: "Security agent only, for Apple Silicon Macs.",
-    includes: ["UniShield360 Agent 4.14.7"], services: ["unishield-agent"] }
+// Installer platforms (8 options) and package types (5 options).
+var PLATFORMS = {
+  "rpm-amd64":   { label: "RPM amd64",   os: "Linux",   cls: "linux",   badge: "R", arch: "amd64 / x86_64" },
+  "rpm-aarch64": { label: "RPM aarch64", os: "Linux",   cls: "linux",   badge: "R", arch: "aarch64 / arm64" },
+  "deb-amd64":   { label: "DEB amd64",   os: "Linux",   cls: "debian",  badge: "D", arch: "amd64 / x86_64" },
+  "deb-aarch64": { label: "DEB aarch64", os: "Linux",   cls: "debian",  badge: "D", arch: "arm64 / aarch64" },
+  "msi-32":      { label: "MSI 32-bit",  os: "Windows", cls: "windows", badge: "W", arch: "32-bit" },
+  "msi-64":      { label: "MSI 64-bit",  os: "Windows", cls: "windows", badge: "W", arch: "64-bit" },
+  "macos-intel": { label: "Intel",       os: "macOS",   cls: "macos",   badge: "A", arch: "Intel" },
+  "macos-arm":   { label: "Apple Silicon", os: "macOS", cls: "macos",   badge: "A", arch: "Apple silicon" }
+};
+
+var PACKAGE_TYPES = [
+  { id: "agent",            label: "Agent Only" },
+  { id: "metricbeat-7102",  label: "Metricbeat Only 7.10.2", mbver: "7.10.2" },
+  { id: "metricbeat-8104",  label: "Metricbeat Only 8.10.4", mbver: "8.10.4" },
+  { id: "combined-7102",    label: "Combined - Agent + Metricbeat 7.10.2", mbver: "7.10.2" },
+  { id: "combined-8104",    label: "Combined - Agent + Metricbeat 8.10.4", mbver: "8.10.4" }
 ];
 
-var selectedId = "deb-amd64";
+// Package matrix: key = "<platform>|<packageType>". Missing keys mean that
+// combination is not available (the option is disabled in the UI).
+var AGENT_INC = ["UniShield360 Agent 4.14.7"];
+var MATRIX = {
+  // ===== RPM amd64 =====
+  "rpm-amd64|agent": { base: MY_BASE, file: "unishield-agent-4.14.7-1.x86_64.rpm", install: "rpm", desc: "Security agent only (no metrics).", includes: AGENT_INC, services: ["unishield-agent"] },
+  "rpm-amd64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent-7.10.2-1.x86_64.rpm", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
+  "rpm-amd64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent-8.10.4-1.x86_64.rpm", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
+  "rpm-amd64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm", install: "rpm-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+  // ===== RPM aarch64 =====
+  "rpm-aarch64|agent": { base: WAZUH_BASE, file: "yum/wazuh-agent-4.14.7-1.aarch64.rpm", install: "rpm", desc: "Security agent only, for ARM64 devices.", includes: ["UniShield360 Agent 4.14.7 (aarch64)"], services: ["unishield-agent"] },
+  "rpm-aarch64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm", install: "rpm-combined", desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7 (aarch64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+  // ===== DEB amd64 =====
+  "deb-amd64|agent": { base: MY_BASE, file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", desc: "Security agent only (no metrics).", includes: AGENT_INC, services: ["unishield-agent"] },
+  "deb-amd64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
+  "deb-amd64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
+  "deb-amd64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
+  "deb-amd64|combined-8104": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
+  // ===== DEB aarch64 =====
+  "deb-aarch64|agent": { base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", desc: "Security agent only, for ARM64 devices.", includes: ["UniShield360 Agent 4.14.7 (arm64)"], services: ["unishield-agent"] },
+  "deb-aarch64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7 (arm64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
+  // ===== Windows MSI 32-bit =====
+  "msi-32|agent": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Security agent only.", includes: AGENT_INC, services: ["UniShield360 Agent"] },
+  "msi-32|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent-7.10.2.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["metricbeat"] },
+  "msi-32|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent-8.10.4.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["metricbeat"] },
+  "msi-32|combined-7102": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Full security agent with performance metrics. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
+  "msi-32|combined-8104": { base: MY_BASE, file: "unishield-agent-4.14.7-8104.exe", install: "msi", desc: "Full security agent with performance metrics. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
+  // ===== Windows MSI 64-bit =====
+  "msi-64|agent": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Security agent only.", includes: AGENT_INC, services: ["UniShield360 Agent"] },
+  "msi-64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent-7.10.2.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["metricbeat"] },
+  "msi-64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent-8.10.4.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["metricbeat"] },
+  "msi-64|combined-7102": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Full security agent with performance metrics. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
+  "msi-64|combined-8104": { base: MY_BASE, file: "unishield-agent-4.14.7-8104.exe", install: "msi", desc: "Full security agent with performance metrics. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
+  // ===== macOS Intel =====
+  "macos-intel|agent": { base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.intel64.pkg", install: "pkg", desc: "Security agent only, for Intel Macs.", includes: AGENT_INC, services: ["unishield-agent"] },
+  // ===== macOS Apple Silicon =====
+  "macos-arm|agent": { base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.arm64.pkg", install: "pkg", desc: "Security agent only, for Apple Silicon Macs.", includes: AGENT_INC, services: ["unishield-agent"] }
+};
+
 var selectedGroups = { "default": true };
 var mbIndexUserEdited = false;   // set true when the user manually types in the mbIndex field
 var lsHostUserEdited = false;    // set true when the user manually types in the lsHost field
 
-function getPkg() { return PACKAGES.find(function(p){ return p.id === selectedId; }); }
+function resolvePackage(platform, pkgType) {
+  var spec = MATRIX[platform + "|" + pkgType];
+  if (!spec) return null;
+  var pl = PLATFORMS[platform];
+  var pt = PACKAGE_TYPES.find(function(t){ return t.id === pkgType; });
+  return {
+    id: platform + "|" + pkgType,
+    os: pl.label,
+    cls: pl.cls,
+    badge: pl.badge,
+    arch: pl.arch,
+    base: spec.base,
+    file: spec.file,
+    install: spec.install,
+    shell: (pl.os === "Windows") ? "powershell" : "bash",
+    mbver: pt && pt.mbver || null,
+    desc: spec.desc,
+    includes: spec.includes,
+    services: spec.services
+  };
+}
+
+function getPkg() {
+  var platform = document.getElementById("platformSelect").value;
+  var pkgType = document.getElementById("packageSelect").value;
+  return resolvePackage(platform, pkgType);
+}
 
 // Logstash beats endpoint: explicit field value, else "<server IP>:5044".
 function getLsHost(ip) {
@@ -565,49 +595,6 @@ function linuxOutputPatch(pkgFile, osUrl, osUser, osPass, mbIndex, lsHost) {
   return s;
 }
 
-
-(function renderOs() {
-  var grid = document.getElementById("osGrid");
-  function osGroup(p) {
-    if (p.cls === "combined") return "UniShield360 Agent + Metricbeat 7.10.2 (all platforms)";
-    if (p.cls === "windows") return "Windows";
-    if (p.cls === "macos") return "macOS";
-    return "Linux";
-  }
-  var lastGroup = null;
-  PACKAGES.forEach(function(p) {
-    var grp = osGroup(p);
-    if (grp !== lastGroup) {
-      var head = document.createElement("div");
-      head.className = "os-group";
-      head.innerHTML = '<span class="os-group-dot"></span>' + grp;
-      grid.appendChild(head);
-      lastGroup = grp;
-    }
-    var div = document.createElement("div");
-    div.className = "os-card" + (p.id === selectedId ? " selected" : "");
-    var includes = (p.includes || []).map(function(i){ return "<li>" + i + "</li>"; }).join("");
-    var svcText = (p.services || []).length ? "Services: " + p.services.join(", ") : "";
-    div.innerHTML =
-      '<div class="os-badge ' + p.cls + '">' + p.badge + '</div>' +
-      '<div class="os-name">' + p.os + '</div>' +
-      '<div class="os-arch">' + p.arch + '</div>' +
-      '<div class="os-file">' + p.file + '</div>' +
-      '<button class="os-toggle" type="button"><span class="chev">&#9656;</span> What\'s included</button>' +
-      '<div class="os-details">' +
-        (p.desc ? '<div class="os-desc">' + p.desc + '</div>' : '') +
-        '<ul>' + includes + '</ul>' +
-        (svcText ? '<div class="os-svc">' + svcText + '</div>' : '') +
-      '</div>';
-    div.onclick = function(){ selectedId = p.id; renderAll(); };
-    var toggle = div.querySelector(".os-toggle");
-    toggle.onclick = function(e){
-      e.stopPropagation();
-      div.classList.toggle("expanded");
-    };
-    grid.appendChild(div);
-  });
-})();
 
 document.querySelectorAll(".chip").forEach(function(chip){
   chip.onclick = function(){
@@ -779,16 +766,36 @@ function buildCommand() {
     "Get-Service metricbeat -ErrorAction SilentlyContinue";
 }
 
+// Disable package options that are not available for the chosen platform and
+// fall back to the first available option if the current one becomes invalid.
+function syncPackageOptions() {
+  var platform = document.getElementById("platformSelect").value;
+  var sel = document.getElementById("packageSelect");
+  var currentOk = false;
+  Array.prototype.forEach.call(sel.options, function(opt){
+    var ok = !!resolvePackage(platform, opt.value);
+    opt.disabled = !ok;
+    opt.hidden = !ok;
+    opt.textContent = (PACKAGE_TYPES.find(function(t){ return t.id === opt.value; }) || {}).label + (ok ? "" : " (unavailable)");
+    if (opt.value === sel.value && ok) currentOk = true;
+  });
+  if (!currentOk) {
+    var first = Array.prototype.find.call(sel.options, function(o){ return !o.disabled; });
+    if (first) sel.value = first.value;
+  }
+}
+
 function renderAll() {
-  document.querySelectorAll(".os-card").forEach(function(el, i){ el.classList.toggle("selected", PACKAGES[i].id === selectedId); });
+  syncPackageOptions();
   // Show/hide environment fields based on package type
-  var ptype = getPkg().install;
+  var p = getPkg();
+  var ptype = p.install;
   var isMb = (ptype === "metricbeat" || ptype === "metricbeat-linux");
   var isCombined = (ptype === "msi" || ptype === "deb-combined" || ptype === "rpm-combined");
   // Auto-set the metricbeat index name to match the selected package version,
   // unless the user has manually edited the field.
   if ((isMb || isCombined) && !mbIndexUserEdited) {
-    var mbVer = getPkg().mbver || "7.10.2";
+    var mbVer = p.mbver || "7.10.2";
     var idxEl = document.getElementById("mbIndex");
     if (idxEl && idxEl.value !== "metricbeat-" + mbVer) {
       idxEl.value = "metricbeat-" + mbVer;
@@ -893,6 +900,8 @@ function buildPreconfiguredExe() {
   return false;
 }
 
+document.getElementById("platformSelect").addEventListener("change", renderAll);
+document.getElementById("packageSelect").addEventListener("change", renderAll);
 document.getElementById("serverIp").addEventListener("input", renderAll);
 document.getElementById("agentName").addEventListener("input", renderAll);
 document.getElementById("managerPort").addEventListener("input", renderAll);
