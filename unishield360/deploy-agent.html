@@ -132,6 +132,7 @@
   .os-badge.kali { background: #268BEE; }
   .os-badge.windows { background: var(--color-info); }
   .os-badge.macos { background: #6e6e6e; }
+  .os-badge.combined { background: #7c3aed; }
   .os-card .os-name { font-size: 13px; font-weight: 600; }
   .os-card .os-arch { color: var(--color-text-muted); font-size: 12px; margin-top: 2px; }
   .os-card .os-file { color: var(--color-text-muted); font-size: 11px; margin-top: 6px; word-break: break-all; }
@@ -325,6 +326,19 @@ var MY_BASE   = ORIGIN + PAGE_DIR + "downloads";                       // Unishi
 var WAZUH_BASE = "https://packages.wazuh.com/4.x";                  // Official Wazuh prebuilt packages
 
 var PACKAGES = [
+  // ===== TOP SECTION: UniShield360 Agent + Metricbeat 7.10.2 (all platforms) =====
+  { id: "combined-deb-amd64", os: "DEB amd64 - UniShield360 Agent + Metricbeat 7.10.2", cls: "combined", badge: "C", arch: "amd64 / x86_64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", shell: "bash", mbver: "7.10.2",
+    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
+    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+  { id: "combined-deb-arm64", os: "DEB arm64 - UniShield360 Agent + Metricbeat 7.10.2", cls: "combined", badge: "C", arch: "arm64 / aarch64", base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb", install: "deb-combined", shell: "bash", mbver: "7.10.2",
+    desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.",
+    includes: ["UniShield360 Agent 4.14.7 (arm64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+  { id: "combined-rpm-amd64", os: "RPM amd64 - UniShield360 Agent + Metricbeat 7.10.2", cls: "combined", badge: "C", arch: "x86_64 / amd64", base: MY_BASE, file: "unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm", install: "rpm-combined", shell: "bash", mbver: "7.10.2",
+    desc: "Full security agent with performance metrics in one package. Output: Logstash.",
+    includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+  { id: "combined-rpm-aarch64", os: "RPM aarch64 - UniShield360 Agent + Metricbeat 7.10.2", cls: "combined", badge: "C", arch: "aarch64 / arm64", base: MY_BASE, file: "unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm", install: "rpm-combined", shell: "bash", mbver: "7.10.2",
+    desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.",
+    includes: ["UniShield360 Agent 4.14.7 (aarch64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
   // Windows - COMBINED: Wazuh agent + Metricbeat in one installer
   { id: "msi",          os: "Windows - UniShield360 Agent + Metricbeat 7.10.2", cls: "windows", badge: "W", arch: "32/64-bit", base: MY_BASE,    file: "unishield-agent-4.14.7.exe",   install: "msi", shell: "powershell", mbver: "7.10.2",
     desc: "Full security agent with performance metrics. Output: Logstash.",
@@ -498,18 +512,56 @@ function psOutputPatch(path, mode, osUrl, osUser, osPass, mbIndex, lsHost) {
     "  New-Service -Name metricbeat -BinaryPathName $mbBin -DisplayName 'Unishield 360 Metric Agent' -StartupType Automatic -Description 'Unishield 360 Metric Agent' -ErrorAction SilentlyContinue | Out-Null\n" +
     "}\n" +
     "Start-Service metricbeat -ErrorAction SilentlyContinue\n" +
-    "Restart-Service metricbeat -ErrorAction SilentlyContinue\n";
+    "Restart-Service metricbeat -ErrorAction SilentlyContinue\n" +
+    "if ($mbExe -and (Test-Path $mbExe) -and (Test-Path $p)) { & $mbExe test config -c $p }\n";
 }
 
-// Linux: replace the whole `output.*` block (awk, marker-independent) and
-// append the desired output, then restart the metric agent service.
-function linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) {
-  var mode = lsHost ? "logstash" : "indexer";
-  var lines = mbContentLines(mode, osUrl, osUser, osPass, mbIndex, lsHost);
-  var block = lines.join("\n");
-  var s = "sudo awk '/<<U360_OUTPUT_(BEGIN|END)>>/{next} /^[[:space:]]*output\\./{skip=1;next} skip && /^[^[:space:]]/{skip=0} skip{next} {print}' /etc/metricbeat/metricbeat.yml > /tmp/u360-mb.yml\n";
-  s += "sudo tee -a /tmp/u360-mb.yml >/dev/null <<'U360EOF'\n" + block + "\nU360EOF\n";
-  s += "sudo mv /tmp/u360-mb.yml /etc/metricbeat/metricbeat.yml\n";
+// Linux: write the COMPLETE metricbeat.yml (module loader + system module +
+// Logstash output) in one `sudo tee` heredoc. This never depends on the state
+// of the existing file, so the `metricbeat.config.modules` block (which loads
+// modules.d/system.yml) can never be lost. Logstash host is dynamic.
+function linuxOutputPatch(pkgFile, osUrl, osUser, osPass, mbIndex, lsHost) {
+  var host = lsHost || "LOGSTASH_HOST:5044";
+  var cfg = [
+    "###################### UNISHIELD 360 - LINUX METRICBEAT ######################",
+    "#",
+    "# Pre-configured Metricbeat for Linux systems (Unishield 360).",
+    "# Captures CPU, memory, process, network, filesystem metrics via the system module.",
+    "",
+    "metricbeat.config.modules:",
+    "  path: ${path.config}/modules.d/*.yml",
+    "  reload.enabled: false",
+    "",
+    'setup.template.name: "metricbeat"',
+    'setup.template.pattern: "metricbeat-*"',
+    "setup.template.enabled: false",
+    "setup.ilm.enabled: false",
+    "",
+    "output.logstash:",
+    '  hosts: ["' + host + '"]',
+    "  ssl.enabled: true",
+    '  ssl.verification_mode: "none"',
+    "",
+    "processors:",
+    "  - add_host_metadata: ~",
+    "",
+    "logging.level: info",
+    "logging.to_files: true",
+    "logging.files:",
+    "  path: /var/log/metricbeat",
+    "  name: metricbeat",
+    "  keepfiles: 7",
+    "  permissions: 0644"
+  ];
+  var s = "# Step 1.2 - Write the full Metricbeat config (module loader + Logstash output)\n";
+  s += "sudo tee /etc/metricbeat/metricbeat.yml >/dev/null <<'U360EOF'\n";
+  s += cfg.join("\n") + "\n";
+  s += "U360EOF\n";
+  s += "# Step 1.3 - Enable and start the metric agent\n";
+  s += "sudo systemctl enable --now unishield-metric-agent\n";
+  s += "sudo systemctl restart unishield-metric-agent\n";
+  s += "# Step 1.4 - Verify Metricbeat config\n";
+  s += "sudo /usr/share/metricbeat-oss/metricbeat test config -c /etc/metricbeat/metricbeat.yml\n";
   return s;
 }
 
@@ -517,6 +569,7 @@ function linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) {
 (function renderOs() {
   var grid = document.getElementById("osGrid");
   function osGroup(p) {
+    if (p.cls === "combined") return "UniShield360 Agent + Metricbeat 7.10.2 (all platforms)";
     if (p.cls === "windows") return "Windows";
     if (p.cls === "macos") return "macOS";
     return "Linux";
@@ -586,9 +639,16 @@ function buildCommand() {
               " WAZUH_REGISTRATION_PORT='" + enr + "'";
     if (name) env += " WAZUH_AGENT_NAME='" + name + "'";
     if (groups.length) env += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
-    if (p.install === "rpm") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " rpm -ihv " + p.file + " && sudo systemctl enable --now wazuh-agent";
-    if (p.install === "deb") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " dpkg -i " + p.file + " && sudo systemctl enable --now wazuh-agent";
-    if (p.install === "pkg") return "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " installer -pkg " + p.file + " -target /";
+    if (p.install === "rpm") return "# Step 1.1 - Download and install the agent\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " rpm -ihv " + p.file + "\n" +
+      "# Step 1.2 - Enable and start the agent service\n" +
+      "sudo systemctl enable --now wazuh-agent";
+    if (p.install === "deb") return "# Step 1.1 - Download and install the agent\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " dpkg -i " + p.file + "\n" +
+      "# Step 1.2 - Enable and start the agent service\n" +
+      "sudo systemctl enable --now wazuh-agent";
+    if (p.install === "pkg") return "# Step 1.1 - Download and install the agent\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " installer -pkg " + p.file + " -target /";
     return "";
   }
 
@@ -608,8 +668,36 @@ function buildCommand() {
     var osUrl = normOsUrl(document.getElementById("osUrl").value);
     var mbIndex = document.getElementById("mbIndex").value.trim() || ("metricbeat-" + (p.mbver || "8.10.4"));
     var lsHost = getLsHost(ip);
-    var linuxMbPatch = linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) + "sudo systemctl enable --now unishield-metric-agent\nsudo systemctl restart unishield-metric-agent\n";
-    return "curl -sk -o " + p.file + " '" + url + "' && sudo" + env + " dpkg -i " + p.file + " && sudo systemctl enable --now wazuh-agent\n" + linuxMbPatch + "systemctl status wazuh-agent unishield-metric-agent";
+    var linuxMbPatch = linuxOutputPatch(p.file, osUrl, osUser, osPass, mbIndex, lsHost);
+    return "# Step 1.1 - Download and install the combined agent (Wazuh + Metricbeat)\n" +
+      "curl -sk -o " + p.file + " '" + url + "' && sudo" + env + " dpkg -i " + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
+      linuxMbPatch +
+      "# Step 1.5 - Show service status\n" +
+      "systemctl status wazuh-agent unishield-metric-agent";
+  }
+
+  // ---- Combined Linux rpm (Wazuh agent + Metricbeat in one package) ----
+  if (p.install === "rpm-combined") {
+    var rport = document.getElementById("managerPort").value.trim() || "1514";
+    var rproto = document.getElementById("protocol").value || "tcp";
+    var renr = document.getElementById("enrollPort").value.trim() || "1515";
+    var renv = " WAZUH_MANAGER='" + ip + "'" +
+              " WAZUH_MANAGER_PORT='" + rport + "'" +
+              " WAZUH_PROTOCOL='" + rproto + "'" +
+              " WAZUH_REGISTRATION_PORT='" + renr + "'";
+    if (name) renv += " WAZUH_AGENT_NAME='" + name + "'";
+    if (groups.length) renv += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
+    var rosUser = document.getElementById("osUser").value.trim();
+    var rosPass = document.getElementById("osPass").value.trim();
+    var rosUrl = normOsUrl(document.getElementById("osUrl").value);
+    var rmbIndex = document.getElementById("mbIndex").value.trim() || ("metricbeat-" + (p.mbver || "7.10.2"));
+    var rlsHost = getLsHost(ip);
+    var rpmMbPatch = linuxOutputPatch(p.file, rosUrl, rosUser, rosPass, rmbIndex, rlsHost);
+    return "# Step 1.1 - Download and install the combined agent (Wazuh + Metricbeat)\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + renv + " rpm -ihv " + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
+      rpmMbPatch +
+      "# Step 1.5 - Show service status\n" +
+      "systemctl status wazuh-agent unishield-metric-agent";
   }
 
   var osUser = document.getElementById("osUser").value.trim();
@@ -666,12 +754,20 @@ function buildCommand() {
 
   // ---- Linux Metricbeat (deb/rpm, config at /etc/metricbeat) ----
   if (p.install === "metricbeat-linux") {
-    var linuxPatch = linuxOutputPatch(osUrl, osUser, osPass, mbIndex, lsHost) + "sudo systemctl enable --now unishield-metric-agent\nsudo systemctl restart unishield-metric-agent\n";
+    var linuxPatch = linuxOutputPatch(p.file, osUrl, osUser, osPass, mbIndex, lsHost);
     if (p.install === "metricbeat-linux" && /\.deb$/.test(p.file)) {
-      return "curl -sk -o " + p.file + " '" + url + "' && sudo dpkg -i " + p.file + "\n" + linuxPatch + "systemctl status unishield-metric-agent";
+      return "# Step 1.1 - Download and install the Metricbeat agent\n" +
+        "curl -sk -o " + p.file + " '" + url + "' && sudo dpkg -i " + p.file + "\n" +
+        linuxPatch +
+        "# Step 1.5 - Show service status\n" +
+        "systemctl status unishield-metric-agent";
     }
     if (p.install === "metricbeat-linux" && /\.rpm$/.test(p.file)) {
-      return "curl -sk -o " + p.file + " '" + url + "' && sudo rpm -ihv " + p.file + "\n" + linuxPatch + "systemctl status unishield-metric-agent";
+      return "# Step 1.1 - Download and install the Metricbeat agent\n" +
+        "curl -sk -o " + p.file + " '" + url + "' && sudo rpm -ihv " + p.file + "\n" +
+        linuxPatch +
+        "# Step 1.5 - Show service status\n" +
+        "systemctl status unishield-metric-agent";
     }
   }
 
@@ -688,7 +784,7 @@ function renderAll() {
   // Show/hide environment fields based on package type
   var ptype = getPkg().install;
   var isMb = (ptype === "metricbeat" || ptype === "metricbeat-linux");
-  var isCombined = (ptype === "msi" || ptype === "deb-combined");
+  var isCombined = (ptype === "msi" || ptype === "deb-combined" || ptype === "rpm-combined");
   // Auto-set the metricbeat index name to match the selected package version,
   // unless the user has manually edited the field.
   if ((isMb || isCombined) && !mbIndexUserEdited) {

@@ -1,0 +1,18 @@
+[Unit]
+Description=Unishield 360 Metric Agent (Metricbeat)
+Documentation=https://www.unishield360.com
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/share/metricbeat-oss/metricbeat --environment=systemd -c /etc/metricbeat/metricbeat.yml --path.home /usr/share/metricbeat-oss --path.config /etc/metricbeat --path.data /var/lib/metricbeat --path.logs /var/log/metricbeat
+Restart=always
+RestartSec=10
+User=root
+Group=root
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
