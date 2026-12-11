@@ -1,0 +1,216 @@
+# AGENTS.md — UniShield360 Agent Deploy Project
+
+> Read this before touching the code. It captures the **project target**, the
+> **build/test workflow**, and every **issue + solution** discovered while
+> testing the combined agent in Docker. Follow it so you don't reintroduce the
+> same bugs.
+
+**Test tracker → [`TESTING.md`](./TESTING.md)** — live list of all agent tests
+(matrix, status, per-test results). Update it after every test run.
+
+---
+
+## 1. Project target
+
+This repo is a **one-click agent deploy portal**.
+
+- `server.js` serves `unishield360/deploy-agent.html` over HTTP(S) (default port `3096`).
+- From that page an operator selects **platform + package**, fills manager /
+  Logstash details, and gets **one copy-paste script**.
+- That script must, in one go:
+  1. download the combined package (Wazuh agent + Metricbeat),
+  2. enroll the Wazuh agent to the manager,
+  3. write the Metricbeat config (Logstash output),
+  4. enable + start both services.
+
+**Success = copy-paste the script on a clean host → agent reports to the manager
+AND metrics land in Logstash/OpenSearch. Nothing else manual.**
+
+`packaging/` builds the combined RPM/DEB. `unishield360/downloads/` holds the
+installers (git-ignored, hosted separately).
+
+### Environment used in testing
+| Component | Value |
+|-----------|-------|
+| Wazuh manager | `100.110.74.122:1514` (agent), `1515` (enrollment) |
+| Logstash (beats) | `100.110.74.122:5044` (TLS, verification disabled) |
+| Deploy portal | `https://100.124.11.107:3096` (self-signed → `curl -k`) |
+| OpenSearch/Elasticsearch | `https://100.124.11.107:9200` (cluster `wazuh-cluster`, 7.10.2) |
+| Metricbeat index | `metricbeat-7.10.2-YYYY.MM.DD` |
+| Wazuh alerts index | `wazuh-alerts-4.x-YYYY.MM.DD` |
+
+Never hardcode real passwords in this repo. Read them from env/secret files.
+
+---
+
+## 2. Build the combined RPM
+
+```bash
+bash packaging/build-rpm.sh x86_64      # or aarch64
+```
+
+Requirements: `rpm`, `rpmbuild`, `rpm2cpio`, `cpio`, `curl`, `python3`, `find`.
+
+Output: `unishield360/downloads/unishield-agent-combined-4.14.7+7.10.2-1.<arch>.rpm`
+
+**The `.rpm` is git-ignored.** After building, upload it to the portal host's
+`unishield360/downloads/` (or the copy-paste script will keep downloading the
+old package).
+
+### CRITICAL build rule — preserve ownership with `%attr`
+`build-rpm.sh` rebuilds the package from `rpm2cpio | cpio` + a generated spec.
+RPM file ownership lives in the **header**, not the cpio payload. If you list
+files with `%files -f filelist` you silently drop it → everything installs as
+`root:root` → the agent (runs as user `wazuh`) cannot read `/var/ossec/etc/ossec.conf`.
+
+The script therefore reads `rpm -qp --dump <source.rpm>` and emits per-path
+`%attr(mode,user,group)` lines. **Do not "simplify" this back to `%files -f`.**
+
+Correct ownership the package must produce:
+| Path | Mode | Owner:Group |
+|------|------|-------------|
+| `/var/ossec` | 0750 | `root:wazuh` |
+| `/var/ossec/bin` | 0750 | `root:root` |
+| `/var/ossec/etc` | 0770 | `wazuh:wazuh` |
+| `/var/ossec/etc/ossec.conf` | 0660 | `root:wazuh` |
+| `/var/ossec/logs` | 0770 | `wazuh:wazuh` |
+| `/var/ossec/var` | 0750 | `root:wazuh` |
+| `/var/ossec/var/run` | 0770 | `root:wazuh` |
+| `/var/lib/metricbeat` | 0755 | `root:root` |
+
+Also required in the spec:
+- `Requires: procps-ng` (the `wazuh-control` script needs `ps`).
+- `/var/lib/metricbeat` must be shipped (unit uses it as `--path.data`).
+
+### Gotcha: Python `%` formatting
+When generating `%attr(...)` in the embedded Python, escape the literal percent:
+`'%%attr(%s,%s,%s) %s%s' % (...)`. A single `%attr` is interpreted as a format
+specifier and raises `TypeError: not enough arguments for format string`.
+
+### Gotcha: CRLF line endings
+This repo is checked out on Windows with `core.autocrlf=true` (working tree CRLF,
+index LF). If you copy `build-rpm.sh` into a Linux container/`docker cp` without
+normalizing, bash fails with `set: pipefail: invalid option name`. Strip CR first:
+
+```bash
+find /root/build/packaging -type f -exec sed -i 's/\r$//' {} +
+```
+
+---
+
+## 3. Docker test environment
+
+A bare `rockylinux:9` image has **no systemd** → `systemctl` fails, services
+never start. Always test on a systemd-enabled image.
+
+`Dockerfile`:
+```dockerfile
+FROM rockylinux:9
+RUN dnf -y install systemd procps-ng && dnf clean all && rm -rf /var/cache/dnf
+CMD ["/usr/sbin/init"]
+```
+
+Build + run:
+```powershell
+docker build -t rocky9-systemd:9 .
+
+docker run -dit --name unishield-rocky9 --hostname rocky9-agent `
+  --privileged --cgroupns=host `
+  -v /sys/fs/cgroup:/sys/fs/cgroup:rw `
+  --tmpfs /run --tmpfs /tmp `
+  rocky9-systemd:9
+```
+
+Confirm systemd:
+```bash
+cat /proc/1/comm              # systemd
+systemctl is-system-running   # running (degraded is acceptable)
+```
+
+Install the combined agent (this is what the portal script does):
+```bash
+rpm -q procps-ng || dnf install -y procps-ng   # or rely on Requires via dnf
+
+WAZUH_MANAGER='100.110.74.122' WAZUH_MANAGER_PORT='1514' \
+WAZUH_PROTOCOL='tcp' WAZUH_REGISTRATION_PORT='1515' \
+WAZUH_AGENT_GROUP='default' \
+dnf install -y ./unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm
+```
+
+> Use **`dnf install -y ./pkg.rpm`**, not `rpm -ihv`. `dnf` resolves
+> dependencies, fires `Requires: procps-ng`, handles `Obsoletes`/conflicts, and
+> supports reinstall. `deploy-agent.html` was changed accordingly.
+
+---
+
+## 4. Issues & solutions (all discovered during testing)
+
+| # | Severity | Symptom | Root cause | Solution |
+|---|----------|---------|------------|----------|
+| 1 | Critical | `systemctl: command not found`, services never start | bare `rockylinux:9` has no systemd | systemd image + `--privileged --cgroupns=host` (see §3) |
+| 2 | Critical | `ERROR (1226): Error reading XML file 'etc/ossec.conf'`; `wazuh-agentd did not start`; `Job for wazuh-agent.service failed because a timeout was exceeded` | rebuilt RPM installed `/var/ossec` as `root:root`; `wazuh` user can't traverse/read | `%attr` ownership in spec (see §2) |
+| 3 | High | `wazuh-execd: Process N not used by Wazuh, removing ..`, duplicate execd, start hangs | `procps-ng` (`ps`) missing; `wazuh-control` depends on it | `Requires: procps-ng` / `dnf install -y procps-ng` |
+| 4 | High | metricbeat can't write data dir | unit uses `--path.data /var/lib/metricbeat` but RPM didn't ship it | ship `/var/lib/metricbeat` (`%attr(0755,root,root) %dir ...`) |
+| 5 | High | metricbeat logs `connect: connection refused` to `https://…:9200` | packaged `metricbeat.yml` shipped `output.elasticsearch` + hardcoded creds, but the intended target is Logstash | template now `output.logstash:5044`; no secrets |
+| 6 | Medium | `systemd` kills service at 45s while `wazuh-control` waits up to 60s | `TimeoutSec=45` < `MAX_ITERATION=60` | set `TimeoutSec=90` (or PIDFile-based) |
+| 7 | Medium | `rpm -ihv` fails on missing deps / already-installed / conflicts | `rpm -i` doesn't resolve deps or obsoletes | use `dnf install -y ./pkg.rpm` |
+| 8 | Low | hardcoded admin credential in `html/test.html` | secret committed | remove and use placeholder/env; rotate the credential |
+
+### Notes that prevent false alarms
+- `/var/ossec/etc/ossec.conf` is **not** in the rebuilt package's file list (it is
+  recreated by the upstream `%post` scriptlet using the `WAZUH_*` env vars). It
+  still exists after install and is correctly `root:wazuh`. Do not chase this.
+- `100.110.74.122:9200` is **not** reachable in this environment. The reachable
+  indexer is `100.124.11.107:9200`; Metricbeat reaches it **through Logstash
+  `100.110.74.122:5044`**.
+- `metricbeat test output` prints `WARN ... certificate chain verification is
+  disabled` — expected, because `ssl.verification_mode: none`.
+
+---
+
+## 5. Verification checklist (a test only passes if all true)
+
+```bash
+# services
+systemctl is-active wazuh-agent unishield-metric-agent      # active / active
+
+# enrollment + connection
+wc -l /var/ossec/etc/client.keys                            # 1
+grep "Connected to the server" /var/ossec/logs/ossec.log    # present
+cat /var/ossec/var/run/wazuh-agentd.state                   # status='connected'
+
+# metricbeat
+grep "Connection to backoff(async(tcp://100.110.74.122:5044)) established" /var/log/metricbeat/metricbeat
+/usr/share/metricbeat-oss/metricbeat test config -c /etc/metricbeat/metricbeat.yml   # Config OK
+
+# ownership
+ls -ld /var/ossec /var/ossec/etc /var/ossec/logs /var/ossec/var/run   # root:wazuh / wazuh:wazuh
+
+# data end-to-end (OpenSearch at 100.124.11.107:9200)
+# metricbeat-7.10.2-YYYY.MM.DD   -> host.name = <agent hostname>
+# wazuh-alerts-4.x-YYYY.MM.DD    -> agent.name = <agent hostname>
+```
+
+Agent identity is `client.keys`: `<id> <name> any <key>` (e.g. `054 rocky9-agent`).
+If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
+
+---
+
+## 6. After changing code
+
+1. Rebuild the RPM: `bash packaging/build-rpm.sh x86_64`.
+2. Install on a **fresh** systemd container (not the one that already had an
+   agent) and run §5.
+3. Upload the new `.rpm` to the portal host `unishield360/downloads/`.
+4. Redeploy the portal so `deploy-agent.html` changes go live
+   (`deploy-agent.sh` / `git pull` + `pm2 restart`).
+
+## 7. Rules for agents editing this repo
+
+- Never commit `*.rpm`, `*.deb`, certs, or secrets (see `.gitignore`).
+- Keep `%attr` ownership generation in `build-rpm.sh`; test on a clean container.
+- Keep Linux test scripts/bash files LF-normalized when copying into Linux.
+- Prefer `dnf install ./pkg.rpm` over `rpm -ihv` in any generated install script.
+- Metricbeat reports to **Logstash only**; never emit an `output.elasticsearch`
+  block from the deploy page.
+- Always validate with the §5 checklist before declaring success.
