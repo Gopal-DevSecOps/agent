@@ -710,12 +710,14 @@ function buildCommand() {
       (agentName ? "$env:WAZUH_AGENT_NAME = '" + agentName.replace(/'/g, "''") + "'\n" : "") +
       (grpList.length ? "$env:WAZUH_AGENT_GROUP = '" + grpList.join(",") + "'\n" : "") +
       "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S', '/MANAGER=" + ip + "', '/PORT=" + port + "', '/PROTOCOL=" + proto2 + "', '/ENROLL=" + enroll + "'" +
-        (hasMb ? ", '/LSHOST=" + qArg(lsHost) + "'" : "") + " -Wait\n" +
+        (hasMb ? ", '/LSHOST=" + qArg(lsHost) + "'" : "") + " -Wait -PassThru\n" +
+      "if ($proc.ExitCode -ne 0) { Write-Host ('Agent installer failed (exit ' + $proc.ExitCode + ')'); exit 1 }\n" +
       wazuhPatch +
       enrollFix;
     if (hasMb && p.mbFile) {
       s += "# Step 3 - Install Metricbeat (silent)\n" +
-        "Start-Process -FilePath .\\" + p.mbFile + " -ArgumentList '/S' -Wait\n";
+        "$proc = Start-Process -FilePath .\\" + p.mbFile + " -ArgumentList '/S' -Wait -PassThru\n" +
+        "if ($proc.ExitCode -ne 0) { Write-Host ('Metricbeat installer failed (exit ' + $proc.ExitCode + ')'); exit 1 }\n";
     }
     if (hasMb) {
       s += "# Step 4 - Point Metricbeat at Logstash and restart the service\n" +
@@ -756,7 +758,8 @@ function buildCommand() {
       "curl.exe -sk -o .\\" + p.file + " '" + url + "'\n" +
       "if ($LASTEXITCODE -ne 0) { Write-Host 'Download failed: " + p.file + "'; exit 1 }\n" +
       "# Step 2 - Install silently\n" +
-      "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S' -Wait\n" +
+      "$proc = Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S' -Wait -PassThru\n" +
+      "if ($proc.ExitCode -ne 0) { Write-Host ('Metricbeat installer failed (exit ' + $proc.ExitCode + ')'); exit 1 }\n" +
       "# Step 3 - Point Metricbeat at Logstash and restart the service\n" +
       psOutputPatch(MB_YML_PATHS, lsHost) +
       "Get-Service metricbeat -ErrorAction SilentlyContinue";
