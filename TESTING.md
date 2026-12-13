@@ -14,10 +14,7 @@
 | 2 | Rocky Linux 9 | ARM64 (aarch64) | RPM `unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm` | ✅ **PASS** | 2026-12-13 | See §2.2 — built from official arm64 upstream bases, tested under QEMU |
 | 3 | Ubuntu 24.04 | AMD64 (amd64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb` | ✅ **PASS** | 2026-12-13 | See §2.3 — required postinst auto-enable + Logstash config injection |
 | 4 | Ubuntu 24.04 | ARM64 (arm64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb` | ✅ **PASS** | 2026-12-13 | See §2.4 — arm64 DEB rebuilt from official arm64 bases, tested under QEMU |
-| 5 | Windows 11 | x64 | EXE pair `unishield-agent-4.14.7.exe` + `unishield-metric-agent-7.10.2.exe` (combined) | ⏳ Pending | — | PowerShell script from deploy page; needs VM/Windows Sandbox (see `docs/windows-test-plan.md`) |
-| 6 | Windows 11 | x64 | EXE pair combined 8.10.4 | ⏳ Pending | — | same plan, Metricbeat 8.10.4 |
-| 7 | Windows 11 | x64 | EXE agent-only (`unishield-agent-4.14.7.exe`) | ⏳ Pending | — | must not touch Metricbeat (`hasMb` gate) |
-| 8 | macOS | Intel / Apple Silicon | PKG `wazuh-agent-4.14.7-1.*.pkg` | ⏳ Pending | — | needs Mac hardware |
+| 5 | macOS | Intel / Apple Silicon | PKG `wazuh-agent-4.14.7-1.*.pkg` | ⏳ Pending | — | needs Mac hardware |
 
 **Status legend:** ✅ PASS · ❌ FAIL · ⏳ Pending · 🟡 In progress · ⚠️ PASS with warnings
 
