@@ -12,8 +12,8 @@
 |---|--------------|------|---------|--------|------|-------|
 | 1 | Rocky Linux 9 | AMD64 (x86_64) | RPM `unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm` | ✅ **PASS** | 2026-12-11 | See §2.1 — required ownership `%attr` + procps fix |
 | 2 | Rocky Linux 9 | ARM64 (aarch64) | RPM `unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm` | ⏳ Pending | — | Need QEMU/binfmt arm64 + aarch64 RPM build |
-| 3 | Ubuntu 24.04 | AMD64 (amd64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb` | ⏳ Pending | — | Build via `packaging/build-combined-deb.js` |
-| 4 | Ubuntu 24.04 | ARM64 (arm64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb` | ⏳ Pending | — | QEMU arm64 + arm64 DEB |
+| 3 | Ubuntu 24.04 | AMD64 (amd64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb` | ✅ **PASS** | 2026-12-13 | See §2.3 — required postinst auto-enable + Logstash config injection |
+| 4 | Ubuntu 24.04 | ARM64 (arm64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb` | ⏳ Pending | — | arm64 DEB predates the fixes (ISSUES #15) — rebuild first, then QEMU arm64 |
 
 **Status legend:** ✅ PASS · ❌ FAIL · ⏳ Pending · 🟡 In progress · ⚠️ PASS with warnings
 
@@ -77,21 +77,63 @@ dnf install -y ./unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm
 
 ---
 
-### 2.3 Ubuntu 24.04 — AMD64 — DEB (Pending)
+### 2.3 Ubuntu 24.04 — AMD64 — DEB (PASS, 2026-12-13)
 
-**Plan**
-1. Build with `packaging/build-combined-deb.js` (see its header for args).
-2. Systemd-enabled Ubuntu container (`jrei/systemd-ubuntu` style or install
-   systemd + run `/sbin/init`), or a real VM.
-3. `dpkg -i` the `.deb` with `WAZUH_*` env, then `systemctl enable --now wazuh-agent`.
-4. Metricbeat config → Logstash 5044.
-5. Run the §2.4 checklist.
+**Environment**
+- Host: Windows 11 + Docker Desktop 29.9.3 (WSL2)
+- Image: `jrei/systemd-ubuntu:24.04` (Ubuntu 24.04.5 LTS, systemd PID 1)
+- Run: `--privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /tmp`
+- Container `unishield-ubuntu24`, hostname `ubuntu24-lts`
+- Manager `100.110.74.122:1514/tcp`, enrollment `1515`, Logstash `100.110.74.122:5044`
+- OpenSearch `https://100.124.11.107:9200`
+
+**Package:** rebuilt with the two DEB fixes (`packaging/build-combined-deb.js`):
+`postinst` now enables/starts `wazuh-agent` on a fresh install, and the
+Metricbeat config is the repo's Logstash template (no credentials).
+
+**Install command** (what the portal generates; `apt-get` so deps resolve)
+```bash
+WAZUH_MANAGER='100.110.74.122' WAZUH_MANAGER_PORT='1514' \
+WAZUH_PROTOCOL='tcp' WAZUH_REGISTRATION_PORT='1515' \
+WAZUH_AGENT_GROUP='default' \
+apt-get install -y ./unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb
+```
+
+**Issues hit during this test (fixed — see `ISSUES.md` / `docs/packaging-fixes.md`)**
+| Issue | Symptom | Fix |
+|-------|---------|-----|
+| postinst never enables the agent | `wazuh-agent` `inactive`/`disabled` until manual start | inject `systemctl enable/start wazuh-agent` before the script's final `exit 0` |
+| DEB shipped `output.elasticsearch` + password | metricbeat → `https://…:9200` connection refused; secret in package | inject `packaging/metricbeat/metricbeat.yml` (Logstash, no creds) |
+| `dpkg -i` on fresh Ubuntu | package unconfigured (`lsb-release` missing) | use `apt-get install -y ./pkg.deb` |
+| build on Node 22.14 | `zstd` compression/decompression unavailable | zstd CLI fallback (file-to-file) |
+| reused agent name | `Duplicate agent name` from manager | unique `WAZUH_AGENT_NAME` / hostname per run |
+
+**Result**
+- `wazuh-agent` → **active + enabled** (no manual step), all daemons up
+- `unishield-metric-agent` → **active + enabled**
+- `client.keys` = 1 → agent id **057**, name **ubuntu24-lts**
+- `ossec.log` → `Connected to the server ([100.110.74.122]:1514/tcp)`
+- `wazuh-agentd.state` → `status='connected'`, `msg_sent='603'`, `msg_buffer='0'`
+- metricbeat log → `Connection to backoff(async(tcp://100.110.74.122:5044)) established`
+- Ownership verified: `/var/ossec root:wazuh`, `/etc` & `/logs wazuh:wazuh`, `/var/run root:wazuh`
+- OpenSearch (2026-12-13): `metricbeat-7.10.2-2026.12.13` = **149** docs at test time for `host.name=ubuntu24-lts`; re-queried later = **937** docs — metricsets present: `cpu` (61, `system.cpu.total.pct`), `memory` (61, `system.memory.used.bytes`), `load`, `network`, `process`, `process_summary`, `socket_summary`, `fsstat`, `uptime`. `wazuh-alerts-4.x-2026.12.13` = **283** docs for `agent.name=ubuntu24-lts`
+
+**Verdict:** ✅ PASS — one copy-paste install works end-to-end (security events + performance metrics).
+
+Full report with evidence: [`docs/ubuntu-24-04-test-report.md`](./docs/ubuntu-24-04-test-report.md)
 
 ---
 
 ### 2.4 Ubuntu 24.04 — ARM64 — DEB (Pending)
 
-**Plan:** same as §2.3 with arm64 image + arm64 `.deb` (QEMU/binfmt arm64).
+**Blocker first:** the current `…_arm64.deb` in `downloads/` predates the
+`postinst`/Logstash fixes (ISSUES #15). Rebuild it with
+`packaging/build-combined-deb.js --arch arm64` using an arm64 `wazuh-agent` and
+arm64 `metricbeat-oss` `.deb` as inputs.
+
+**Then:** same steps as §2.3 on an arm64 image (`docker run --privileged --rm
+tonistiigi/binfmt --install arm64`, `--platform linux/arm64`), run the §2.5
+checklist.
 
 ---
 
@@ -113,6 +155,7 @@ Then check the indexer for `host.name` / `agent.name` == the test agent name.
 | Date | Test # | Platform | Agent name | Result | Notes |
 |------|--------|----------|------------|--------|-------|
 | 2026-12-11 | 1 | Rocky 9 AMD64 RPM | `rocky9-agent` | ✅ PASS | Ownership + procps + Logstash fixed; data verified in OpenSearch |
+| 2026-12-13 | 3 | Ubuntu 24.04 AMD64 DEB | `ubuntu24-lts` | ✅ PASS | postinst auto-enable + Logstash config injection; 149 metric docs / 283 alert docs verified |
 
 ---
 

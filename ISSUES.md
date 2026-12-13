@@ -1,0 +1,77 @@
+# ISSUES.md — Master issue register (all known issues)
+
+> Single source of truth for every issue found while building/deploying/testing
+> the UniShield360 agent packages and the deploy portal. Each row has the
+> **symptom**, **root cause (reason)**, **fix** and **current status**.
+>
+> Related docs:
+> - [`AGENTS.md`](./AGENTS.md) — build/runtime rules + the original issue catalogue (§4)
+> - [`TESTING.md`](./TESTING.md) — live test tracker (matrix + per-test results)
+> - [`docs/`](./docs/) — detailed reports (Ubuntu test, script fixes, packaging, security)
+
+**Status legend:** ✅ Fixed & verified · 🟡 Fixed, needs re-test · ⚠️ Mitigated · ❌ Open · ℹ️ Note
+
+Last updated: 2026-12-13 (Ubuntu 24.04 LTS Docker test)
+
+---
+
+## 1. Package / runtime issues (RPM + DEB)
+
+| # | Sev | Platform | Symptom | Root cause (reason) | Fix | Status |
+|---|-----|----------|---------|---------------------|-----|--------|
+| 1 | Critical | RPM | `systemctl: command not found`, services never start | bare `rockylinux:9` image has no systemd — this is a *test-env* rule, not a package bug | systemd image + `--privileged --cgroupns=host` (AGENTS.md §3) | ✅ (test env) |
+| 2 | Critical | RPM | `ERROR (1226): Error reading XML file 'etc/ossec.conf'`; agent won't start | rebuilt RPM installed `/var/ossec` as `root:root`; the `wazuh` user cannot read it. RPM ownership lives in the header, not the cpio payload | per-path `%attr(mode,user,group)` generated from `rpm -qp --dump` in `packaging/build-rpm.sh` | ✅ (Rocky test) |
+| 3 | High | RPM | `wazuh-control` hangs, duplicate `wazuh-execd` | `procps-ng` (`ps`) missing — `wazuh-control` depends on it | `Requires: procps-ng` in the spec | ✅ |
+| 4 | High | RPM | Metricbeat cannot write its data dir | unit uses `--path.data /var/lib/metricbeat` but the RPM did not ship it | ship `%attr(0755,root,root) %dir /var/lib/metricbeat` | ✅ |
+| 5 | High | RPM | Metricbeat logs `connect: connection refused` to `https://…:9200` | packaged `metricbeat.yml` shipped `output.elasticsearch` + hardcoded creds; the intended target is Logstash | template switched to `output.logstash:5044`, no secrets (`packaging/metricbeat/metricbeat.yml`) | ✅ (RPM) / see #10 (DEB) |
+| 6 | Medium | RPM | systemd kills the service at 45 s while `wazuh-control` waits up to 60 s | `TimeoutSec=45` < `MAX_ITERATION=60` | `TimeoutSec=90` | ✅ |
+| 7 | Medium | RPM | `rpm -ihv` fails on missing deps / reinstall | `rpm -i` does not resolve deps/obsoletes | generated scripts use `dnf install -y ./pkg.rpm` | ✅ |
+| 8 | Low | Portal | hardcoded admin credential in `html/test.html` | secret committed | removed / use placeholder; rotate credential | ✅ |
+| 9 | **Critical** | **DEB** | After `install`, **`wazuh-agent` was `disabled` + `inactive`** — agent only started manually | the upstream Wazuh `postinst` only **restarts** the agent on an *upgrade* (`if [ ! -z "$2" ]` + `wazuh.restart` marker); on a fresh install it never enables/starts the unit. The combined deb appended a Metricbeat enable block but no Wazuh one | `packaging/build-combined-deb.js` now injects an `enable + start wazuh-agent` block **before the script's final `exit 0`** (appending after `exit 0` is unreachable — this was the first, wrong attempt) | ✅ verified (Ubuntu 24.04) |
+| 10 | **Critical** | **DEB** | Metricbeat tried `https://100.110.74.122:9200` (refused) instead of Logstash; **hardcoded admin password inside the shipped `metricbeat.yml`** | the DEB builder reused the `unishield-metric-agent` base `.deb`, whose config still had `output.elasticsearch` + `username/password`. The Logstash fix had only been applied to the RPM path | `packaging/build-combined-deb.js` now **injects `packaging/metricbeat/metricbeat.yml`** (Logstash output, no credentials) into the combined `.deb`; self-verify prints `output: logstash \| creds: none` | ✅ verified (Logstash connected, 149 docs) |
+| 11 | High | DEB | Fresh Ubuntu: `dpkg -i` leaves the package unconfigured | `dpkg -i` does not resolve dependencies (`lsb-release` was missing). AGENTS.md only mandated `dnf` for RPM; the DEB path still used `dpkg -i` | generated install scripts (agent, combined, metricbeat) now use `sudo apt-get install -y ./pkg.deb` | ✅ |
+| 12 | Medium | Build host | `build-combined-deb.js` crashed / `zstd ... No space left on device` | Node 22.14 has **no** `zlib.zstdCompressSync`; the fallback piped 30–60 MB through a Windows pipe which failed | builder falls back to the `zstd` CLI using **file-to-file** (-o) instead of stdout piping | ✅ |
+| 13 | ℹ️ Note | Test env | `Duplicate agent name: ubuntu24-agent` → enrollment rejected | the manager still had the previous test's agent with the same name | use a unique `WAZUH_AGENT_NAME` / hostname per test, or delete the old agent on the manager | ℹ️ test rule |
+| 14 | ℹ️ Note | Test env | `systemctl` unavailable | plain `ubuntu:24.04` has no init | use a systemd image (`jrei/systemd-ubuntu:24.04`) + privileged run | ℹ️ test rule |
+| 15 | ❌ Open | DEB arm64 | `unishield-agent-combined_..._arm64.deb` still has the *old* config + postinst | it was built before fixes #9/#10; rebuild needs an arm64 `wazuh-agent` + `metricbeat-oss` .deb (not in `downloads/`) | rebuild on a Linux host with the arm64 inputs, then repeat this test | ❌ Open |
+| 16 | ❌ Open | DEB standalone | `unishield-metric-agent_*.deb` still ship `output.elasticsearch` + hardcoded creds | there is no builder for those debs in this repo (built externally); the portal script rewrites the config on install, but the file itself leaks a secret | rebuild from `packaging/metricbeat/*`, or patch the config in place; rotate the credential | ❌ Open |
+
+---
+
+## 2. Deploy-page (`unishield360/deploy-agent.html`) script issues
+
+All fixed and validated: generated scripts parse with the PowerShell AST parser
+(5 × `.ps1`) and `bash -n` (15 × `.sh`).
+
+| # | Sev | Symptom | Root cause (reason) | Fix |
+|---|-----|---------|---------------------|-----|
+| 17 | High | Windows **Combined 7.10.2** installed only the agent (no Metricbeat) although the UI lists metrics | the matrix pointed `combined-7102` at `unishield-agent-4.14.7.exe` (agent-only); the config patch then found no `metricbeat.yml` | matrix entries now carry `mbFile`; the script downloads **both** installers and runs both silently |
+| 18 | High | **MSI 32-bit and 64-bit produced identical commands**; `unishield-agent-4.14.7-8104.exe` was used as "combined 8.10.4" but its payload could not be verified (NSIS is compressed; no `metricbeat`/`ossec` strings, size doesn't add up) | there is only one Windows installer; the 32-bit option and the `-8104` "combined" file were speculative | single **"Windows 64-bit (x64)"** platform; combined = agent `.exe` + the matching `unishield-metric-agent-*.exe` (verifiable two-file install). `-8104.exe` no longer referenced |
+| 19 | High | Metricbeat config patch could **delete the `metricbeat` service** and not recreate it; could **patch an unrelated** `metricbeat.yml` | old `psOutputPatch` deleted the service before checking the exe, and fell back to `Get-ChildItem` across `Program Files`, `Program Files (x86)`, `%USERPROFILE%` and `.` | bounded candidate list (only known install dirs) + bounded fallback; service is recreated **only** when `metricbeat.exe` sits next to the patched config, otherwise a clear WARN |
+| 20 | Medium | A failed download still ran the installer | no exit-code check after `curl.exe` | every download is followed by `if ($LASTEXITCODE -ne 0) { … exit 1 }` |
+| 21 | Medium | Agent-only Windows script still ran the Metricbeat patch and `Get-Service metricbeat`; combined passed `/LSHOST` even for agent-only | no "has Metricbeat" gating | gated on the package's `mbver` (`hasMb`); agent-only never touches Metricbeat |
+| 22 | Medium | `services` metadata used display names / wrong names (`unishield-agent`, `UniShield360 Agent`) | metadata never reconciled with the real unit/service names | Linux/macOS → `wazuh-agent`; Windows → `WazuhSvc`; combined adds `metricbeat` |
+| 23 | Medium | A Linux Metricbeat package that is neither `.deb` nor `.rpm` fell through to the **PowerShell** generator | missing else-branch | explicit error string instead of falling through |
+| 24 | Low | Windows agents never received a Wazuh group | the code filtered `default` out of the group list | `default` is always included (it cannot be deselected in the UI either) |
+| 25 | Low | Dead OpenSearch plumbing (`osUrl`/`osUser`/`osPass`/`mbIndex` hidden fields still read by the generator; `mbIndex` auto-sync; `normOsUrl`; `downloadInstaller`; `mode`/`mbIndex` params) | leftover from the "report to Elasticsearch" era | removed the fields, listeners, sync block and dead functions; `mbContentLines(lsHost)` / `psOutputPatch(paths, lsHost)` / `linuxOutputPatch(lsHost)` simplified |
+
+---
+
+## 3. Security findings
+
+| # | Sev | Finding | Reason / impact | Fix / recommendation | Status |
+|---|-----|---------|-----------------|----------------------|--------|
+| 26 | **Critical** | OpenSearch admin credential committed in **`note.txt`** (workspace root, untracked) | `admin` + password for `https://100.124.11.107:9200` in plain text | delete the file from the repo host, **rotate the credential**, keep it in an env/secret store | ❌ action needed |
+| 27 | **Critical** | Same admin credential **hardcoded in `html/u360/assets/index-pPwWs_v8.js`** (Basic auth), plus `X-API-Key: u360-analyst-dev-key` for the chat API | anyone who opens the SOC console bundle can read the indexer password | move auth behind the reverse proxy / issue per-user keys; rotate both secrets; rebuild the bundle | ❌ action needed |
+| 28 | Critical | Hardcoded credential **inside shipped packages** (combined DEB fixed; standalone metric DEBs + arm64 combined still affected — see #16/#15) | secret travels to every host that installs the agent | rebuild those packages with `packaging/metricbeat/metricbeat.yml`; rotate | 🟡 partially fixed |
+| 29 | High | `curl -k` / `ssl.verification_mode: "none"` everywhere | self-signed portal cert → no TLS verification on download and on the metricbeat→Logstash hop | documented trade-off; use a trusted cert or pin the fingerprint when the environment allows | ⚠️ by design |
+| 30 | Medium | Backups/scratch files in the repo: `deploy-agent.html.bak-*`, `index-pPwWs_v8.js.bak*` (~35), `.broken`, `detection-gap-analysis.html.bak-*` | stale copies still contain the old hardcoded credentials and the old buggy scripts; they confuse review | delete them (they are not referenced by any page) | ❌ action needed |
+
+---
+
+## 4. How to use this file
+
+1. Found a new issue → add a row above with symptom, **reason**, fix, status.
+2. Fixed it → set status ✅; if it can be re-tested, add it to `TESTING.md` and
+   record the evidence under [`docs/`](./docs/).
+3. Anything touching secrets → add it to §3 and rotate the secret.

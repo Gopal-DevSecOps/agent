@@ -155,6 +155,12 @@ dnf install -y ./unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm
 | 6 | Medium | `systemd` kills service at 45s while `wazuh-control` waits up to 60s | `TimeoutSec=45` < `MAX_ITERATION=60` | set `TimeoutSec=90` (or PIDFile-based) |
 | 7 | Medium | `rpm -ihv` fails on missing deps / already-installed / conflicts | `rpm -i` doesn't resolve deps or obsoletes | use `dnf install -y ./pkg.rpm` |
 | 8 | Low | hardcoded admin credential in `html/test.html` | secret committed | remove and use placeholder/env; rotate the credential |
+| 9 | Critical | after DEB install `wazuh-agent` is `inactive`+`disabled`; only manual start works | upstream Wazuh `postinst` only restarts on *upgrade* (`if [ ! -z "$2" ]`), never enables on a fresh install | `build-combined-deb.js` injects `systemctl enable/start wazuh-agent` **before** the script's final `exit 0` (appending after `exit 0` is unreachable) — verified on Ubuntu 24.04 |
+| 10 | Critical | DEB metricbeat hits `https://…:9200` (refused) and ships a hardcoded admin password | DEB builder reused the old `unishield-metric-agent` base config; the Logstash fix existed only in the RPM path | `build-combined-deb.js` injects `packaging/metricbeat/metricbeat.yml` (Logstash, no creds); self-verify prints `output: logstash \| creds: none` |
+| 11 | High | fresh Ubuntu: package left unconfigured | generated recipe used `dpkg -i` (no dependency resolution; `lsb-release` missing) | generated DEB recipes now use `apt-get install -y ./pkg.deb` (mirror of the `dnf` rule) |
+| 12 | Medium | `build-combined-deb.js` fails with `zstd … No space left on device` | Node 22.14 has no `zlib.zstd*`; the first fallback piped 30–60 MB through a Windows stdout pipe | zstd CLI fallback, file-to-file (`zstd -d in -o out`) |
+| 13 | ℹ️ | `Duplicate agent name: …` → enrollment rejected | a previous test enrolled the same name | use a unique `WAZUH_AGENT_NAME`/hostname per test, or delete the old agent on the manager |
+| 14 | High | deploy page: Windows "Combined" installed only the agent; MSI 32/64 identical; config patch could delete the `metricbeat` service | matrix pointed combined at an agent-only `.exe`, no 32-bit build exists, and `psOutputPatch` used a broad recursive search + deleted the service first | combined = agent `.exe` + matching metricbeat `.exe`; single "Windows 64-bit" platform; bounded config paths; service re-created only when the exe is beside the config — see `docs/deploy-agent-script-fixes.md` |
 
 ### Notes that prevent false alarms
 - `/var/ossec/etc/ossec.conf` is **not** in the rebuilt package's file list (it is
@@ -199,10 +205,13 @@ If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
 ## 6. After changing code
 
 1. Rebuild the RPM: `bash packaging/build-rpm.sh x86_64`.
-2. Install on a **fresh** systemd container (not the one that already had an
-   agent) and run §5.
-3. Upload the new `.rpm` to the portal host `unishield360/downloads/`.
-4. Redeploy the portal so `deploy-agent.html` changes go live
+2. Rebuild the DEB: `node packaging/build-combined-deb.js --agent … --mb-base … --control … --arch amd64 --out …`
+   (see `docs/packaging-fixes.md` §4; the self-verify must print
+   `output: logstash | creds: none` and `postinst enables wazuh-agent: yes`).
+3. Install on a **fresh** systemd container (not one that already had an
+   agent) and run §5 — for both RPM (Rocky) and DEB (Ubuntu) when both changed.
+4. Upload the new `.rpm`/`.deb` to the portal host `unishield360/downloads/`.
+5. Redeploy the portal so `deploy-agent.html` changes go live
    (`deploy-agent.sh` / `git pull` + `pm2 restart`).
 
 ## 7. Rules for agents editing this repo
@@ -211,6 +220,11 @@ If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
 - Keep `%attr` ownership generation in `build-rpm.sh`; test on a clean container.
 - Keep Linux test scripts/bash files LF-normalized when copying into Linux.
 - Prefer `dnf install ./pkg.rpm` over `rpm -ihv` in any generated install script.
+- Prefer `apt-get install -y ./pkg.deb` over `dpkg -i` in any generated install script (dependencies).
+- DEB builds: `node packaging/build-combined-deb.js …` — the injected `postinst`
+  block must stay **before** the script's final `exit 0`; use the original
+  (unpatched) package as `--control`.
+- Master issue register: [`ISSUES.md`](./ISSUES.md); detailed reports: [`docs/`](./docs/).
 - Metricbeat reports to **Logstash only**; never emit an `output.elasticsearch`
   block from the deploy page.
 - Always validate with the §5 checklist before declaring success.
