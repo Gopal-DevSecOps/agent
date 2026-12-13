@@ -494,7 +494,7 @@ function psOutputPatch(paths, lsHost) {
     // follow --path.logs (now the install dir).
     "  $c = $c.Replace('C:/ProgramData/metricbeat/logs','${path.logs}')\n" +
     "  $c = $c.Replace('C:\\ProgramData\\metricbeat\\logs','${path.logs}')\n" +
-    "  Set-Content -Path $p -Value $c -Encoding UTF8\n" +
+    "  [System.IO.File]::WriteAllText($p, $c, (New-Object System.Text.UTF8Encoding($false)))\n" +
     "  Write-Host \"Wrote metricbeat output -> $p\"\n" +
     "}\n" +
     // Service re-create ONLY when the exe is confirmed next to the patched
@@ -676,7 +676,8 @@ function buildCommand() {
     var grpList = Object.keys(selectedGroups);
     var hasMb = !!p.mbver;                       // combined packages carry Metricbeat
     var ossecPath = "C:\\Program Files (x86)\\ossec-agent\\ossec.conf";
-    var wazuhPatch = "Set-Content -Path '" + ossecPath + "' -Value ((Get-Content '" + ossecPath + "' -Raw) -replace '<address>[^<]*</address>', '<address>" + ip + "</address>' -replace '(?s)(<server>.*?<port>)[0-9]*</port>', '\${1}" + port + "</port>' -replace '<protocol>[^<]*</protocol>', '<protocol>" + proto2 + "</protocol>')\n" +
+    var wazuhPatch = "$xml = (Get-Content '" + ossecPath + "' -Raw) -replace '<address>[^<]*</address>', '<address>" + ip + "</address>' -replace '(?s)(<server>.*?<port>)[0-9]*</port>', '\${1}" + port + "</port>' -replace '<protocol>[^<]*</protocol>', '<protocol>" + proto2 + "</protocol>'\n" +
+      "[System.IO.File]::WriteAllText('" + ossecPath + "', $xml, (New-Object System.Text.UTF8Encoding($false)))\n" +
       "Restart-Service WazuhSvc -ErrorAction SilentlyContinue\n";
     // If the installer did not enrol (empty/missing client.keys), enrol explicitly
     // with the chosen registration port. This makes the enrollment port take
