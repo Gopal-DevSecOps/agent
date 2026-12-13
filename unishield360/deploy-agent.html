@@ -237,8 +237,7 @@
           <option value="deb-aarch64">DEB aarch64</option>
         </optgroup>
         <optgroup label="Windows">
-          <option value="msi-32">MSI 32-bit</option>
-          <option value="msi-64">MSI 64-bit</option>
+          <option value="msi-64">Windows 64-bit (x64)</option>
         </optgroup>
         <optgroup label="macOS">
           <option value="macos-intel">Intel</option>
@@ -303,28 +302,8 @@
       <div class="hint">Agent enrollment port (default 1515).</div>
       <input type="text" id="enrollPort" value="1515">
     </div>
-    <!-- Metricbeat options (shown for metricbeat-win) -->
-    <!-- OpenSearch/indexer fields are hidden: the agent reports to Logstash only. -->
-    <div class="field mb-opt os-opt" style="display:none">
-      <label>OpenSearch / indexer URL</label>
-      <div class="hint">Indexer host:port. Blank leaves a INDEXER_HOST placeholder.</div>
-      <input type="text" id="osUrl" value="">
-    </div>
-    <div class="field mb-opt os-opt" style="display:none">
-      <label>OpenSearch username</label>
-      <div class="hint">Indexer user (default admin).</div>
-      <input type="text" id="osUser" value="">
-    </div>
-    <div class="field mb-opt os-opt" style="display:none">
-      <label>OpenSearch password</label>
-      <div class="hint">Indexer password for the user above.</div>
-      <input type="password" id="osPass" value="">
-    </div>
-    <div class="field mb-opt os-opt" style="display:none">
-      <label>Metricbeat index pattern</label>
-      <div class="hint">Index written per day (default metricbeat-7.10.2).</div>
-      <input type="text" id="mbIndex" value="metricbeat-7.10.2">
-    </div>
+    <!-- Metricbeat options (shown for metricbeat-win / combined).
+         OpenSearch/indexer fields removed: metricbeat reports to Logstash only. -->
     <div class="field mb-opt">
       <label>Logstash host:port</label>
       <div class="hint">Beats input the agent ships metrics to (defaults to &lt;Server address&gt;:5044).</div>
@@ -368,8 +347,7 @@ var PLATFORMS = {
   "rpm-aarch64": { label: "RPM aarch64", os: "Linux",   cls: "linux",   badge: "R", arch: "aarch64 / arm64" },
   "deb-amd64":   { label: "DEB amd64",   os: "Linux",   cls: "debian",  badge: "D", arch: "amd64 / x86_64" },
   "deb-aarch64": { label: "DEB aarch64", os: "Linux",   cls: "debian",  badge: "D", arch: "arm64 / aarch64" },
-  "msi-32":      { label: "MSI 32-bit",  os: "Windows", cls: "windows", badge: "W", arch: "32-bit" },
-  "msi-64":      { label: "MSI 64-bit",  os: "Windows", cls: "windows", badge: "W", arch: "64-bit" },
+  "msi-64":      { label: "Windows 64-bit (x64)", os: "Windows", cls: "windows", badge: "W", arch: "x64" },
   "macos-intel": { label: "Intel",       os: "macOS",   cls: "macos",   badge: "A", arch: "Intel" },
   "macos-arm":   { label: "Apple Silicon", os: "macOS", cls: "macos",   badge: "A", arch: "Apple silicon" }
 };
@@ -387,42 +365,36 @@ var PACKAGE_TYPES = [
 var AGENT_INC = ["UniShield360 Agent 4.14.7"];
 var MATRIX = {
   // ===== RPM amd64 =====
-  "rpm-amd64|agent": { base: MY_BASE, file: "unishield-agent-4.14.7-1.x86_64.rpm", install: "rpm", desc: "Security agent only (no metrics).", includes: AGENT_INC, services: ["unishield-agent"] },
+  "rpm-amd64|agent": { base: MY_BASE, file: "unishield-agent-4.14.7-1.x86_64.rpm", install: "rpm", desc: "Security agent only (no metrics).", includes: AGENT_INC, services: ["wazuh-agent"] },
   "rpm-amd64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent-7.10.2-1.x86_64.rpm", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
   "rpm-amd64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent-8.10.4-1.x86_64.rpm", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
   "rpm-amd64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm", install: "rpm-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
   // ===== RPM aarch64 =====
-  "rpm-aarch64|agent": { base: WAZUH_BASE, file: "yum/wazuh-agent-4.14.7-1.aarch64.rpm", install: "rpm", desc: "Security agent only, for ARM64 devices.", includes: ["UniShield360 Agent 4.14.7 (aarch64)"], services: ["unishield-agent"] },
+  "rpm-aarch64|agent": { base: WAZUH_BASE, file: "yum/wazuh-agent-4.14.7-1.aarch64.rpm", install: "rpm", desc: "Security agent only, for ARM64 devices.", includes: ["UniShield360 Agent 4.14.7 (aarch64)"], services: ["wazuh-agent"] },
   "rpm-aarch64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm", install: "rpm-combined", desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7 (aarch64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
   // ===== DEB amd64 =====
-  "deb-amd64|agent": { base: MY_BASE, file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", desc: "Security agent only (no metrics).", includes: AGENT_INC, services: ["unishield-agent"] },
+  "deb-amd64|agent": { base: MY_BASE, file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", desc: "Security agent only (no metrics).", includes: AGENT_INC, services: ["wazuh-agent"] },
   "deb-amd64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
   "deb-amd64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
   "deb-amd64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
   "deb-amd64|combined-8104": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
   // ===== DEB aarch64 =====
-  "deb-aarch64|agent": { base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", desc: "Security agent only, for ARM64 devices.", includes: ["UniShield360 Agent 4.14.7 (arm64)"], services: ["unishield-agent"] },
+  "deb-aarch64|agent": { base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", desc: "Security agent only, for ARM64 devices.", includes: ["UniShield360 Agent 4.14.7 (arm64)"], services: ["wazuh-agent"] },
   "deb-aarch64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7 (arm64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
-  // ===== Windows MSI 32-bit =====
-  "msi-32|agent": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Security agent only.", includes: AGENT_INC, services: ["UniShield360 Agent"] },
-  "msi-32|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent-7.10.2.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["metricbeat"] },
-  "msi-32|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent-8.10.4.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["metricbeat"] },
-  "msi-32|combined-7102": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Full security agent with performance metrics. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
-  "msi-32|combined-8104": { base: MY_BASE, file: "unishield-agent-4.14.7-8104.exe", install: "msi", desc: "Full security agent with performance metrics. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
-  // ===== Windows MSI 64-bit =====
-  "msi-64|agent": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Security agent only.", includes: AGENT_INC, services: ["UniShield360 Agent"] },
+  // ===== Windows 64-bit (single x64 installer;32-bit removed: no separate
+  //      32-bit build exists — both old options pointed at the same file) =====
+  "msi-64|agent": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Security agent only.", includes: AGENT_INC, services: ["WazuhSvc"] },
   "msi-64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent-7.10.2.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["metricbeat"] },
   "msi-64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent-8.10.4.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["metricbeat"] },
-  "msi-64|combined-7102": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Full security agent with performance metrics. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
-  "msi-64|combined-8104": { base: MY_BASE, file: "unishield-agent-4.14.7-8104.exe", install: "msi", desc: "Full security agent with performance metrics. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["UniShield360 Agent", "metricbeat"] },
+  "msi-64|combined-7102": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", mbFile: "unishield-metric-agent-7.10.2.exe", install: "msi", desc: "Full security agent with performance metrics (agent + Metricbeat 7.10.2 installers). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["WazuhSvc", "metricbeat"] },
+  "msi-64|combined-8104": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", mbFile: "unishield-metric-agent-8.10.4.exe", install: "msi", desc: "Full security agent with performance metrics (agent + Metricbeat 8.10.4 installers). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["WazuhSvc", "metricbeat"] },
   // ===== macOS Intel =====
-  "macos-intel|agent": { base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.intel64.pkg", install: "pkg", desc: "Security agent only, for Intel Macs.", includes: AGENT_INC, services: ["unishield-agent"] },
+  "macos-intel|agent": { base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.intel64.pkg", install: "pkg", desc: "Security agent only, for Intel Macs.", includes: AGENT_INC, services: ["wazuh-agent"] },
   // ===== macOS Apple Silicon =====
-  "macos-arm|agent": { base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.arm64.pkg", install: "pkg", desc: "Security agent only, for Apple Silicon Macs.", includes: AGENT_INC, services: ["unishield-agent"] }
+  "macos-arm|agent": { base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.arm64.pkg", install: "pkg", desc: "Security agent only, for Apple Silicon Macs.", includes: AGENT_INC, services: ["wazuh-agent"] }
 };
 
 var selectedGroups = { "default": true };
-var mbIndexUserEdited = false;   // set true when the user manually types in the mbIndex field
 var lsHostUserEdited = false;    // set true when the user manually types in the lsHost field
 
 function resolvePackage(platform, pkgType) {
@@ -438,6 +410,7 @@ function resolvePackage(platform, pkgType) {
     arch: pl.arch,
     base: spec.base,
     file: spec.file,
+    mbFile: spec.mbFile || null,
     install: spec.install,
     shell: (pl.os === "Windows") ? "powershell" : "bash",
     mbver: pt && pt.mbver || null,
@@ -468,20 +441,10 @@ function qArg(v) {
   return v;
 }
 
-// Normalize the indexer URL: accept "host:port" or a full URL, ensure a scheme
-// and strip any trailing slash so the metricbeat `hosts` entry is always valid.
-function normOsUrl(u) {
-  u = (u || "").trim();
-  if (!u) return "";
-  u = u.replace(/\/+$/, "");
-  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
-  return u;
-}
-
 // ---- Metricbeat output-block helpers ----
 // Metricbeat reports to Logstash ONLY. The OpenSearch/indexer API is not used
 // anymore, so an `output.elasticsearch` block is never emitted.
-function mbContentLines(mode, osUrl, osUser, osPass, mbIndex, lsHost) {
+function mbContentLines(lsHost) {
   var L = [];
   L.push("# Unishield 360 output: LOGSTASH (no OpenSearch API on the agent).");
   L.push("output.logstash:");
@@ -491,20 +454,32 @@ function mbContentLines(mode, osUrl, osUser, osPass, mbIndex, lsHost) {
   return L;
 }
 
-// PowerShell: replace the whole `output.*` block in metricbeat.yml with the
-// desired output. This does NOT depend on marker comments, because the shipped
-// metricbeat.yml has none (the old marker-based replace silently did nothing).
-function psOutputPatch(path, mode, osUrl, osUser, osPass, mbIndex, lsHost) {
-  var lines = mbContentLines(mode, osUrl, osUser, osPass, mbIndex, lsHost);
+// PowerShell: replace the whole `output.*` block in metricbeat.yml with a
+// Logstash output block. Looks ONLY at known install locations (never a broad
+// recursive search that could patch an unrelated file), and only re-creates
+// the metricbeat service when metricbeat.exe sits next to the config it just
+// patched — so a missing/unknown layout can never delete an existing service.
+function psOutputPatch(paths, lsHost) {
+  var lines = mbContentLines(lsHost);
   var quoted = [];
   for (var i = 0; i < lines.length; i++) quoted.push("'" + lines[i].replace(/'/g, "''") + "'");
   var block = "@(" + quoted.join(", ") + ") -join \"`r`n\"";
+  var cand = [];
+  for (var j = 0; j < paths.length; j++) cand.push("'" + paths[j].replace(/'/g, "''") + "'");
   return "$ErrorActionPreference = 'SilentlyContinue'\n" +
-    "$p = '" + path.replace(/'/g, "''") + "'\n" +
-    "if (-not (Test-Path $p)) {\n" +
-    "  $p = @(Get-ChildItem -Path 'C:\\Program Files','C:\\Program Files (x86)',$env:USERPROFILE,'.' -Recurse -Filter metricbeat.yml -ErrorAction SilentlyContinue | Select-Object -First 1)[0].FullName\n" +
+    "$candidates = @(" + cand.join(", ") + ")\n" +
+    "$p = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1\n" +
+    "if (-not $p) {\n" +
+    "  # Bounded fallback: only inside the known install directories.\n" +
+    "  $dirs = @('C:\\Program Files (x86)\\ossec-agent','C:\\Program Files\\ossec-agent','C:\\Program Files\\metricbeat-oss','C:\\Program Files (x86)\\metricbeat-oss') | Where-Object { Test-Path $_ }\n" +
+    "  $hit = foreach ($d in $dirs) { Get-ChildItem -Path $d -Recurse -Filter metricbeat.yml -ErrorAction SilentlyContinue | Select-Object -First 1 }\n" +
+    "  if ($hit) { $p = $hit.FullName }\n" +
     "}\n" +
-    "if (Test-Path $p) {\n" +
+    "if (-not $p) {\n" +
+    "  Write-Host 'WARN: metricbeat.yml not found in known install locations; metric output NOT changed.'\n" +
+    "  Write-Host ('       Tried: ' + ($candidates -join ' | '))\n" +
+    "}\n" +
+    "if ($p) {\n" +
     "  $keep = New-Object System.Collections.Generic.List[string]\n" +
     "  $skip = $false\n" +
     "  foreach ($ln in (Get-Content $p)) {\n" +
@@ -521,36 +496,37 @@ function psOutputPatch(path, mode, osUrl, osUser, osPass, mbIndex, lsHost) {
     "  $c = $c.Replace('C:\\ProgramData\\metricbeat\\logs','${path.logs}')\n" +
     "  Set-Content -Path $p -Value $c -Encoding UTF8\n" +
     "  Write-Host \"Wrote metricbeat output -> $p\"\n" +
-    "} else { Write-Host \"WARN: metricbeat.yml not found under Program Files.\" }\n" +
-    // Keep logs + data INSIDE the install dir so they are removed on uninstall.
-    // The old ProgramData location is not cleaned by the combined uninstaller.
-    "$mbDir = Split-Path -Parent $p\n" +
-    "$mbExe = Join-Path $mbDir 'metricbeat.exe'\n" +
-    "$mbLogs = Join-Path $mbDir 'logs'\n" +
-    "$mbData = Join-Path $mbDir 'data'\n" +
-    // Re-create the service so its binPath points at the install-dir logs/data
-    // (an existing service still has the old ProgramData paths baked in).
-    "if (Get-Service metricbeat -ErrorAction SilentlyContinue) {\n" +
-    "  Stop-Service metricbeat -Force -ErrorAction SilentlyContinue\n" +
-    "  sc.exe delete metricbeat | Out-Null\n" +
-    "  for ($i = 0; $i -lt 10 -and (Get-Service metricbeat -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }\n" +
     "}\n" +
-    "Remove-Item 'C:\\ProgramData\\metricbeat' -Recurse -Force -ErrorAction SilentlyContinue\n" +
-    "if (Test-Path $mbExe) {\n" +
+    // Service re-create ONLY when the exe is confirmed next to the patched
+    // config. The old code deleted the service first and recreated it only if
+    // the exe existed — a layout mismatch silently destroyed the service.
+    "$mbDir = if ($p) { Split-Path -Parent $p } else { $null }\n" +
+    "$mbExe = if ($mbDir) { Join-Path $mbDir 'metricbeat.exe' } else { $null }\n" +
+    "if ($p -and $mbExe -and (Test-Path $mbExe)) {\n" +
+    "  $mbLogs = Join-Path $mbDir 'logs'\n" +
+    "  $mbData = Join-Path $mbDir 'data'\n" +
+    "  if (Get-Service metricbeat -ErrorAction SilentlyContinue) {\n" +
+    "    Stop-Service metricbeat -Force -ErrorAction SilentlyContinue\n" +
+    "    sc.exe delete metricbeat | Out-Null\n" +
+    "    for ($i = 0; $i -lt 10 -and (Get-Service metricbeat -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }\n" +
+    "  }\n" +
+    "  Remove-Item 'C:\\ProgramData\\metricbeat' -Recurse -Force -ErrorAction SilentlyContinue\n" +
     "  New-Item -ItemType Directory -Path $mbLogs,$mbData -Force -ErrorAction SilentlyContinue | Out-Null\n" +
     "  $mbBin = '\"' + $mbExe + '\" --environment=windows_service -c \"' + $p + '\" --path.home \"' + $mbDir + '\" --path.data \"' + $mbData + '\" --path.logs \"' + $mbLogs + '\" -E logging.files.redirect_stderr=true'\n" +
     "  New-Service -Name metricbeat -BinaryPathName $mbBin -DisplayName 'Unishield 360 Metric Agent' -StartupType Automatic -Description 'Unishield 360 Metric Agent' -ErrorAction SilentlyContinue | Out-Null\n" +
-    "}\n" +
-    "Start-Service metricbeat -ErrorAction SilentlyContinue\n" +
-    "Restart-Service metricbeat -ErrorAction SilentlyContinue\n" +
-    "if ($mbExe -and (Test-Path $mbExe) -and (Test-Path $p)) { & $mbExe test config -c $p }\n";
+    "  Start-Service metricbeat -ErrorAction SilentlyContinue\n" +
+    "  Restart-Service metricbeat -ErrorAction SilentlyContinue\n" +
+    "  & $mbExe test config -c $p\n" +
+    "} elseif ($p) {\n" +
+    "  Write-Host 'WARN: metricbeat.exe not found next to the patched config; existing service left unchanged.'\n" +
+    "}\n";
 }
 
 // Linux: write the COMPLETE metricbeat.yml (module loader + system module +
 // Logstash output) in one `sudo tee` heredoc. This never depends on the state
 // of the existing file, so the `metricbeat.config.modules` block (which loads
 // modules.d/system.yml) can never be lost. Logstash host is dynamic.
-function linuxOutputPatch(pkgFile, osUrl, osUser, osPass, mbIndex, lsHost) {
+function linuxOutputPatch(lsHost) {
   var host = lsHost || "LOGSTASH_HOST:5044";
   var cfg = [
     "###################### UNISHIELD 360 - LINUX METRICBEAT ######################",
@@ -630,8 +606,8 @@ function buildCommand() {
       "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " dnf install -y ./" + p.file + "\n" +
       "# Step 1.2 - Enable and start the agent service\n" +
       "sudo systemctl enable --now wazuh-agent";
-    if (p.install === "deb") return "# Step 1.1 - Download and install the agent\n" +
-      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " dpkg -i " + p.file + "\n" +
+    if (p.install === "deb") return "# Step 1.1 - Download and install the agent (apt resolves dependencies)\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " apt-get install -y ./" + p.file + "\n" +
       "# Step 1.2 - Enable and start the agent service\n" +
       "sudo systemctl enable --now wazuh-agent";
     if (p.install === "pkg") return "# Step 1.1 - Download and install the agent\n" +
@@ -650,14 +626,10 @@ function buildCommand() {
               " WAZUH_REGISTRATION_PORT='" + enr + "'";
     if (name) env += " WAZUH_AGENT_NAME='" + name + "'";
     if (groups.length) env += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
-    var osUser = document.getElementById("osUser").value.trim();
-    var osPass = document.getElementById("osPass").value.trim();
-    var osUrl = normOsUrl(document.getElementById("osUrl").value);
-    var mbIndex = document.getElementById("mbIndex").value.trim() || ("metricbeat-" + (p.mbver || "8.10.4"));
     var lsHost = getLsHost(ip);
-    var linuxMbPatch = linuxOutputPatch(p.file, osUrl, osUser, osPass, mbIndex, lsHost);
+    var linuxMbPatch = linuxOutputPatch(lsHost);
     return "# Step 1.1 - Download and install the combined agent (Wazuh + Metricbeat)\n" +
-      "curl -sk -o " + p.file + " '" + url + "' && sudo" + env + " dpkg -i " + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
+      "curl -sk -o " + p.file + " '" + url + "' && sudo" + env + " apt-get install -y ./" + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
       linuxMbPatch +
       "# Step 1.5 - Show service status\n" +
       "systemctl status wazuh-agent unishield-metric-agent";
@@ -674,12 +646,8 @@ function buildCommand() {
               " WAZUH_REGISTRATION_PORT='" + renr + "'";
     if (name) renv += " WAZUH_AGENT_NAME='" + name + "'";
     if (groups.length) renv += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
-    var rosUser = document.getElementById("osUser").value.trim();
-    var rosPass = document.getElementById("osPass").value.trim();
-    var rosUrl = normOsUrl(document.getElementById("osUrl").value);
-    var rmbIndex = document.getElementById("mbIndex").value.trim() || ("metricbeat-" + (p.mbver || "7.10.2"));
     var rlsHost = getLsHost(ip);
-    var rpmMbPatch = linuxOutputPatch(p.file, rosUrl, rosUser, rosPass, rmbIndex, rlsHost);
+    var rpmMbPatch = linuxOutputPatch(rlsHost);
     return "# Step 1.1 - Download and install the combined agent (Wazuh + Metricbeat)\n" +
       "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + renv + " dnf install -y ./" + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
       rpmMbPatch +
@@ -687,23 +655,26 @@ function buildCommand() {
       "systemctl status wazuh-agent unishield-metric-agent";
   }
 
-  var osUser = document.getElementById("osUser").value.trim();
-  var osPass = document.getElementById("osPass").value.trim();
-  var osUrl = normOsUrl(document.getElementById("osUrl").value);
-  var mbIndex = document.getElementById("mbIndex").value.trim() || "metricbeat-7.10.2";
   var enroll = document.getElementById("enrollPort").value.trim() || "1515";
   var lsHost = getLsHost(ip);
-  var mbMode = "logstash";
-  var combinedMbPatch = psOutputPatch("C:\\Program Files (x86)\\ossec-agent\\metricbeat-oss\\metricbeat.yml", mbMode, osUrl, osUser, osPass, mbIndex, lsHost);
+  // Known metricbeat.yml locations only (combined layout first, then the
+  // standalone Metricbeat package). Never a broad filesystem search.
+  var MB_YML_PATHS = [
+    "C:\\Program Files (x86)\\ossec-agent\\metricbeat-oss\\metricbeat.yml",
+    "C:\\Program Files\\ossec-agent\\metricbeat-oss\\metricbeat.yml",
+    "C:\\Program Files\\metricbeat-oss\\metricbeat.yml",
+    "C:\\Program Files (x86)\\metricbeat-oss\\metricbeat.yml"
+  ];
 
-  // ---- Combined installer (Wazuh agent + optional Metricbeat component) ----
+  // ---- Windows installer: agent-only or combined (agent + Metricbeat) ----
   if (p.install === "msi") {
     var port = document.getElementById("managerPort").value.trim() || "1514";
     var proto2 = document.getElementById("protocol").value || "tcp";
-    var enroll = document.getElementById("enrollPort").value.trim() || "1515";
-    var lsHost = getLsHost(ip);
     var agentName = document.getElementById("agentName").value.trim();
-    var grpList = Object.keys(selectedGroups).filter(function(g){ return g !== "default"; });
+    // "default" can never be deselected in the UI, so it is always included
+    // (the old code filtered it out and Windows agents silently got no group).
+    var grpList = Object.keys(selectedGroups);
+    var hasMb = !!p.mbver;                       // combined packages carry Metricbeat
     var ossecPath = "C:\\Program Files (x86)\\ossec-agent\\ossec.conf";
     var wazuhPatch = "Set-Content -Path '" + ossecPath + "' -Value ((Get-Content '" + ossecPath + "' -Raw) -replace '<address>[^<]*</address>', '<address>" + ip + "</address>' -replace '(?s)(<server>.*?<port>)[0-9]*</port>', '\${1}" + port + "</port>' -replace '<protocol>[^<]*</protocol>', '<protocol>" + proto2 + "</protocol>')\n" +
       "Restart-Service WazuhSvc -ErrorAction SilentlyContinue\n";
@@ -719,51 +690,80 @@ function buildCommand() {
       "  if (Test-Path $auth) { & $auth -m '" + ip + "' -p '" + enroll + "'" + (agentName ? " -A '" + agentName.replace(/'/g, "''") + "'" : "") + " }\n" +
       "}\n" +
       "Restart-Service WazuhSvc -ErrorAction SilentlyContinue\n";
-    return "$ErrorActionPreference = 'Stop'\n" +
+    var s = "$ErrorActionPreference = 'Stop'\n" +
       "if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Run PowerShell as Administrator'; exit 1 }\n" +
+      "# Step 1 - Download the agent installer\n" +
       "curl.exe -sk -o .\\" + p.file + " '" + url + "'\n" +
+      "if ($LASTEXITCODE -ne 0) { Write-Host 'Download failed: " + p.file + "'; exit 1 }\n";
+    // Combined packages also download the matching Metricbeat installer — the
+    // old code shipped a single agent-only .exe and called it "Combined".
+    if (hasMb && p.mbFile) {
+      s += "# Step 1b - Download the Metricbeat installer (combined package)\n" +
+        "curl.exe -sk -o .\\" + p.mbFile + " '" + p.base + "/" + p.mbFile + "'\n" +
+        "if ($LASTEXITCODE -ne 0) { Write-Host 'Download failed: " + p.mbFile + "'; exit 1 }\n";
+    }
+    s += "# Step 2 - Install the agent (silent) with manager/enrollment settings\n" +
       "$env:WAZUH_MANAGER = '" + ip + "'\n" +
       "$env:WAZUH_MANAGER_PORT = '" + port + "'\n" +
       "$env:WAZUH_PROTOCOL = '" + proto2 + "'\n" +
       "$env:WAZUH_REGISTRATION_PORT = '" + enroll + "'\n" +
       (agentName ? "$env:WAZUH_AGENT_NAME = '" + agentName.replace(/'/g, "''") + "'\n" : "") +
       (grpList.length ? "$env:WAZUH_AGENT_GROUP = '" + grpList.join(",") + "'\n" : "") +
-      "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S', '/MANAGER=" + ip + "', '/PORT=" + port + "', '/PROTOCOL=" + proto2 + "', '/ENROLL=" + enroll + "', '/LSHOST=" + qArg(lsHost) + "' -Wait\n" +
+      "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S', '/MANAGER=" + ip + "', '/PORT=" + port + "', '/PROTOCOL=" + proto2 + "', '/ENROLL=" + enroll + "'" +
+        (hasMb ? ", '/LSHOST=" + qArg(lsHost) + "'" : "") + " -Wait\n" +
       wazuhPatch +
-      enrollFix +
-      combinedMbPatch +
-      "Get-Service WazuhSvc, metricbeat -ErrorAction SilentlyContinue";
+      enrollFix;
+    if (hasMb && p.mbFile) {
+      s += "# Step 3 - Install Metricbeat (silent)\n" +
+        "Start-Process -FilePath .\\" + p.mbFile + " -ArgumentList '/S' -Wait\n";
+    }
+    if (hasMb) {
+      s += "# Step 4 - Point Metricbeat at Logstash and restart the service\n" +
+        psOutputPatch(MB_YML_PATHS, lsHost);
+    }
+    s += hasMb
+      ? "Get-Service WazuhSvc, metricbeat -ErrorAction SilentlyContinue"
+      : "Get-Service WazuhSvc -ErrorAction SilentlyContinue";
+    return s;
   }
-
-  // ---- Standalone Metricbeat (performance agent) ----
-  var mbPath = "C:\\Program Files\\metricbeat-oss\\metricbeat.yml";
-  var mbCredPatch = psOutputPatch(mbPath, mbMode, osUrl, osUser, osPass, mbIndex, lsHost);
 
   // ---- Linux Metricbeat (deb/rpm, config at /etc/metricbeat) ----
   if (p.install === "metricbeat-linux") {
-    var linuxPatch = linuxOutputPatch(p.file, osUrl, osUser, osPass, mbIndex, lsHost);
-    if (p.install === "metricbeat-linux" && /\.deb$/.test(p.file)) {
-      return "# Step 1.1 - Download and install the Metricbeat agent\n" +
-        "curl -sk -o " + p.file + " '" + url + "' && sudo dpkg -i " + p.file + "\n" +
+    var linuxPatch = linuxOutputPatch(lsHost);
+    if (/\.deb$/.test(p.file)) {
+      return "# Step 1.1 - Download and install the Metricbeat agent (apt resolves dependencies)\n" +
+        "curl -sk -o " + p.file + " '" + url + "' && sudo apt-get install -y ./" + p.file + "\n" +
         linuxPatch +
         "# Step 1.5 - Show service status\n" +
         "systemctl status unishield-metric-agent";
     }
-    if (p.install === "metricbeat-linux" && /\.rpm$/.test(p.file)) {
+    if (/\.rpm$/.test(p.file)) {
       return "# Step 1.1 - Download and install the Metricbeat agent\n" +
         "curl -sk -o " + p.file + " '" + url + "' && sudo dnf install -y ./" + p.file + "\n" +
         linuxPatch +
         "# Step 1.5 - Show service status\n" +
         "systemctl status unishield-metric-agent";
     }
+    // Never fall through to the PowerShell generator for a Linux package.
+    return "# ERROR: unsupported Metricbeat package '" + p.file + "' (expected .deb or .rpm)";
   }
 
-  return "$ErrorActionPreference = 'Stop'\n" +
-    "if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Run PowerShell as Administrator'; exit 1 }\n" +
-    "curl.exe -sk -o .\\" + p.file + " '" + url + "'\n" +
-    "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S' -Wait\n" +
-    mbCredPatch +
-    "Get-Service metricbeat -ErrorAction SilentlyContinue";
+  // ---- Standalone Metricbeat on Windows ----
+  if (p.install === "metricbeat") {
+    return "$ErrorActionPreference = 'Stop'\n" +
+      "if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Run PowerShell as Administrator'; exit 1 }\n" +
+      "# Step 1 - Download the Metricbeat installer\n" +
+      "curl.exe -sk -o .\\" + p.file + " '" + url + "'\n" +
+      "if ($LASTEXITCODE -ne 0) { Write-Host 'Download failed: " + p.file + "'; exit 1 }\n" +
+      "# Step 2 - Install silently\n" +
+      "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S' -Wait\n" +
+      "# Step 3 - Point Metricbeat at Logstash and restart the service\n" +
+      psOutputPatch(MB_YML_PATHS, lsHost) +
+      "Get-Service metricbeat -ErrorAction SilentlyContinue";
+  }
+
+  // Anything else is a platform/package combination this page cannot script.
+  return "# ERROR: no install script for platform/package '" + p.id + "'";
 }
 
 // Disable package options that are not available for the chosen platform and
@@ -792,19 +792,8 @@ function renderAll() {
   var ptype = p.install;
   var isMb = (ptype === "metricbeat" || ptype === "metricbeat-linux");
   var isCombined = (ptype === "msi" || ptype === "deb-combined" || ptype === "rpm-combined");
-  // Auto-set the metricbeat index name to match the selected package version,
-  // unless the user has manually edited the field.
-  if ((isMb || isCombined) && !mbIndexUserEdited) {
-    var mbVer = p.mbver || "7.10.2";
-    var idxEl = document.getElementById("mbIndex");
-    if (idxEl && idxEl.value !== "metricbeat-" + mbVer) {
-      idxEl.value = "metricbeat-" + mbVer;
-    }
-  }
   document.querySelectorAll(".wazuh-opt").forEach(function(el){ el.style.display = (isMb) ? "none" : ""; });
   document.querySelectorAll(".mb-opt").forEach(function(el){ el.style.display = (isMb || isCombined) ? "" : "none"; });
-  // OpenSearch/indexer fields are never used: metricbeat reports to Logstash.
-  document.querySelectorAll(".os-opt").forEach(function(el){ el.style.display = "none"; });
   // The pre-configured .exe installer is Windows-only (combined / metricbeat-win).
   var isWin = (ptype === "msi" || ptype === "metricbeat");
   var btnEl = document.getElementById("downloadBtn");
@@ -823,22 +812,6 @@ function renderAll() {
   if (!ip) { nb.textContent = "Enter a server address to generate the install command."; nb.style.display = ""; return; }
   nb.textContent = "";
   nb.style.display = "none";
-}
-
-// Download the actual packaged installer file for the selected system
-// (Windows .exe / .msi, Linux .deb / .rpm) directly - no build API needed.
-function downloadInstaller() {
-  var p = getPkg();
-  var url = p.base + "/" + p.file;
-  var a = document.createElement("a");
-  a.href = url;
-  a.download = p.file;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  var nb = document.getElementById("noteBox");
-  if (nb) nb.textContent = "Downloading " + p.file + ". For automatic setup (Logstash output, service, manager & enrollment) copy and run the generated command on the target.";
-  return false;
 }
 
 function downloadBlobFile(filename, blob) {
@@ -907,10 +880,6 @@ document.getElementById("agentName").addEventListener("input", renderAll);
 document.getElementById("managerPort").addEventListener("input", renderAll);
 document.getElementById("protocol").addEventListener("change", renderAll);
 document.getElementById("enrollPort").addEventListener("input", renderAll);
-document.getElementById("osUser").addEventListener("input", renderAll);
-document.getElementById("osPass").addEventListener("input", renderAll);
-document.getElementById("osUrl").addEventListener("input", renderAll);
-document.getElementById("mbIndex").addEventListener("input", function(){ mbIndexUserEdited = true; renderAll(); });
 document.getElementById("lsHost").addEventListener("input", function(){ lsHostUserEdited = true; renderAll(); });
 
 document.getElementById("copyBtn").onclick = function(){
@@ -938,7 +907,6 @@ document.getElementById("copyBtn").onclick = function(){
   setVal("managerPort", E.MANAGER_PORT);
   setVal("enrollPort", E.ENROLL_PORT);
   if (E.PROTOCOL) { var pr = document.getElementById("protocol"); if (pr) pr.value = E.PROTOCOL; }
-  if (E.MB_INDEX) { setVal("mbIndex", E.MB_INDEX); mbIndexUserEdited = true; }
   if (E.LS_HOST) { setVal("lsHost", E.LS_HOST); lsHostUserEdited = true; }
   setVal("agentName", E.AGENT_NAME);
 })();
