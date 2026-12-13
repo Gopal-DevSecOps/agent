@@ -140,6 +140,5 @@ bare-metal/VM run with the same package.
   container hostname.
 - Recreate the container for every run; never reuse one that already installed
   the package.
-- arm64 DEB (row 4) still needs the rebuilt package (issue #15): the current
-  arm64 combined file predates the fixes and needs an arm64 `wazuh-agent` +
-  `metricbeat-oss` input to rebuild.
+- arm64 DEB (row 4): now rebuilt and verified (issue #15 closed) — see
+  [`arm64-test-report.md`](./arm64-test-report.md).

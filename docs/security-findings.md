@@ -61,5 +61,6 @@ certificate (or a pinned fingerprint), remove `-k` and set
 | Rotate indexer admin password | ❌ needed |
 | Rotate `X-API-Key: u360-analyst-dev-key` | ❌ needed |
 | Rebuild `unishield-metric-agent_*.deb` (7.10.2 / 8.10.4) | ❌ needed |
-| Rebuild `unishield-agent-combined_*_arm64.deb` | ❌ needed |
+| Rebuild `unishield-agent-combined_*_arm64.deb` | ✅ done (2026-12-13, no creds, Logstash) |
+| Upload rebuilt packages to the portal (it still serves old files) | ❌ needed (ISSUES #31) |
 | Remove `note.txt` + `.bak`/`.broken` files | ❌ needed |

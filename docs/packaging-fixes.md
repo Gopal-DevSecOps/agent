@@ -131,12 +131,18 @@ postinst enables wazuh-agent: yes
 Then repeat the checklist from `TESTING.md` §2.5 on a **fresh** container and
 update `TESTING.md`.
 
-## 5. Still open
+## 5. Still open / cross-arch
 
-- **arm64 combined DEB** (#15): predates these fixes; rebuild needs an arm64
-  `wazuh-agent` and `metricbeat-oss` `.deb` (not in `downloads/`).
+- **arm64 combined DEB** (#15): **fixed** — rebuilt with
+  `--arch arm64 --mb-archdeb metricbeat-oss-7.10.2-arm64.deb`; verified on
+  Ubuntu 24.04 arm64 (see `docs/arm64-test-report.md`).
+- **aarch64 RPM**: `build-rpm.sh aarch64` already cross-builds on an x86_64
+  host (it downloads the official aarch64 sources and passes `--target`);
+  verified on Rocky 9 arm64. Run it inside `rockylinux:9` (needs `rpm`,
+  `rpm-build`, `cpio`, `python3`) — do not install `rpm2cpio` (part of `rpm`)
+  or `curl` (conflicts with `curl-minimal`).
 - **Standalone `unishield-metric-agent_*.deb`** (#16): built outside this repo
   and still ship the Elasticsearch config + credential. Either add a small
   builder for them (reuse the config-injection code) or patch them in place.
 - The RPM builder (`build-rpm.sh`) already had the Logstash template and the
-  ownership fix; no change was needed for this test.
+  ownership fix; no change was needed for these tests.

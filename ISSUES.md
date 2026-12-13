@@ -11,7 +11,7 @@
 
 **Status legend:** ✅ Fixed & verified · 🟡 Fixed, needs re-test · ⚠️ Mitigated · ❌ Open · ℹ️ Note
 
-Last updated: 2026-12-13 (Ubuntu 24.04 LTS Docker test)
+Last updated: 2026-12-13 (Ubuntu 24.04 LTS + ARM64 QEMU tests)
 
 ---
 
@@ -33,8 +33,9 @@ Last updated: 2026-12-13 (Ubuntu 24.04 LTS Docker test)
 | 12 | Medium | Build host | `build-combined-deb.js` crashed / `zstd ... No space left on device` | Node 22.14 has **no** `zlib.zstdCompressSync`; the fallback piped 30–60 MB through a Windows pipe which failed | builder falls back to the `zstd` CLI using **file-to-file** (-o) instead of stdout piping | ✅ |
 | 13 | ℹ️ Note | Test env | `Duplicate agent name: ubuntu24-agent` → enrollment rejected | the manager still had the previous test's agent with the same name | use a unique `WAZUH_AGENT_NAME` / hostname per test, or delete the old agent on the manager | ℹ️ test rule |
 | 14 | ℹ️ Note | Test env | `systemctl` unavailable | plain `ubuntu:24.04` has no init | use a systemd image (`jrei/systemd-ubuntu:24.04`) + privileged run | ℹ️ test rule |
-| 15 | ❌ Open | DEB arm64 | `unishield-agent-combined_..._arm64.deb` still has the *old* config + postinst | it was built before fixes #9/#10; rebuild needs an arm64 `wazuh-agent` + `metricbeat-oss` .deb (not in `downloads/`) | rebuild on a Linux host with the arm64 inputs, then repeat this test | ❌ Open |
+| 15 | ✅ Fixed | DEB arm64 | `unishield-agent-combined_..._arm64.deb` shipped the *old* config + postinst | it was built before fixes #9/#10; no arm64 `wazuh-agent`/`metricbeat-oss` inputs were on hand | rebuilt with `build-combined-deb.js --arch arm64` (arm64 agent + `--mb-archdeb metricbeat-oss-7.10.2-arm64.deb`); verified on Ubuntu 24.04 arm64 under QEMU (agent `060`, 762 metric / 281 alert docs) | ✅ verified (Ubuntu 24.04 ARM64) |
 | 16 | ❌ Open | DEB standalone | `unishield-metric-agent_*.deb` still ship `output.elasticsearch` + hardcoded creds | there is no builder for those debs in this repo (built externally); the portal script rewrites the config on install, but the file itself leaks a secret | rebuild from `packaging/metricbeat/*`, or patch the config in place; rotate the credential | ❌ Open |
+| 31 | ❌ Open | Portal | `https://100.124.11.107:3096/downloads/...` still serves the **old** amd64/arm64 DEB and RPMs (verified: amd64 DEB length 28,687,316 vs fixed 28,765,616) | rebuilt artifacts were produced locally but not uploaded to the portal host; the page downloads these files directly | upload the rebuilt `unishield-agent-combined_*` (amd64, arm64) and aarch64 RPM to `unishield360/downloads/` on the portal host, then re-test from the page | ❌ action needed |
 
 ---
 
@@ -63,7 +64,7 @@ All fixed and validated: generated scripts parse with the PowerShell AST parser
 |---|-----|---------|-----------------|----------------------|--------|
 | 26 | **Critical** | OpenSearch admin credential committed in **`note.txt`** (workspace root, untracked) | `admin` + password for `https://100.124.11.107:9200` in plain text | delete the file from the repo host, **rotate the credential**, keep it in an env/secret store | ❌ action needed |
 | 27 | **Critical** | Same admin credential **hardcoded in `html/u360/assets/index-pPwWs_v8.js`** (Basic auth), plus `X-API-Key: u360-analyst-dev-key` for the chat API | anyone who opens the SOC console bundle can read the indexer password | move auth behind the reverse proxy / issue per-user keys; rotate both secrets; rebuild the bundle | ❌ action needed |
-| 28 | Critical | Hardcoded credential **inside shipped packages** (combined DEB fixed; standalone metric DEBs + arm64 combined still affected — see #16/#15) | secret travels to every host that installs the agent | rebuild those packages with `packaging/metricbeat/metricbeat.yml`; rotate | 🟡 partially fixed |
+| 28 | Critical | Hardcoded credential **inside shipped packages** (combined DEB amd64/arm64 + RPM fixed; standalone metric DEBs still affected — see #16) | secret travels to every host that installs the agent | rebuilt amd64/arm64 combined packages with `packaging/metricbeat/metricbeat.yml`; rebuild standalone metric DEBs; rotate | 🟡 partially fixed |
 | 29 | High | `curl -k` / `ssl.verification_mode: "none"` everywhere | self-signed portal cert → no TLS verification on download and on the metricbeat→Logstash hop | documented trade-off; use a trusted cert or pin the fingerprint when the environment allows | ⚠️ by design |
 | 30 | Medium | Backups/scratch files in the repo: `deploy-agent.html.bak-*`, `index-pPwWs_v8.js.bak*` (~35), `.broken`, `detection-gap-analysis.html.bak-*` | stale copies still contain the old hardcoded credentials and the old buggy scripts; they confuse review | delete them (they are not referenced by any page) | ❌ action needed |
 

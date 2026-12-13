@@ -98,6 +98,31 @@ find /root/build/packaging -type f -exec sed -i 's/\r$//' {} +
 
 ---
 
+### Cross-arch builds (aarch64 / arm64)
+
+Both builders cross-build from an x86_64 host — no ARM VM needed:
+
+```bash
+# RPM: run inside a native x86_64 rockylinux:9 with rpm rpm-build cpio python3
+# (do NOT install rpm2cpio — it is part of rpm; do NOT install curl — curl-minimal conflict)
+OUT_DIR=.../downloads bash packaging/build-rpm.sh aarch64      # downloads official aarch64 sources
+```
+
+```powershell
+# DEB: Windows + msys64 xz/zstd on PATH; --mb-archdeb supplies the arm64 Metricbeat ELF
+node packaging\build-combined-deb.js --agent <wazuh-agent_..._arm64.deb> `
+  --mb-base .../unishield-metric-agent_7.10.2-1_amd64.deb `
+  --mb-archdeb <metricbeat-oss-7.10.2-arm64.deb> `
+  --control .../unishield-agent-combined_..._amd64.deb --arch arm64 --out .../..._arm64.deb
+```
+
+The metric-agent amd64 `.deb` is a safe base for any arch: layout/config/unit
+are arch-neutral, only the ELF is swapped. Test under QEMU with a **multi-arch
+systemd image** (`geerlingguy/docker-*-ansible`, `--platform linux/arm64`);
+details + evidence in `docs/arm64-test-report.md`.
+
+---
+
 ## 3. Docker test environment
 
 A bare `rockylinux:9` image has **no systemd** → `systemctl` fails, services
@@ -126,6 +151,20 @@ Confirm systemd:
 cat /proc/1/comm              # systemd
 systemctl is-system-running   # running (degraded is acceptable)
 ```
+
+### ARM64 (QEMU)
+
+```powershell
+docker run --privileged --rm tonistiigi/binfmt --install arm64
+docker run -dit --name unishield-ubuntu24-arm --hostname ubuntu24-arm `
+  --platform linux/arm64 --privileged --cgroupns=host `
+  -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /tmp `
+  geerlingguy/docker-ubuntu2404-ansible      # or geerlingguy/docker-rockylinux9-ansible
+```
+
+Boot is slow (60 s+) and `apt-get update` ~40 s under emulation — use long
+timeouts; the official `ubuntu:24.04`/`rockylinux:9` ARM images have no
+systemd.
 
 Install the combined agent (this is what the portal script does):
 ```bash
@@ -204,10 +243,12 @@ If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
 
 ## 6. After changing code
 
-1. Rebuild the RPM: `bash packaging/build-rpm.sh x86_64`.
+1. Rebuild the RPM: `bash packaging/build-rpm.sh x86_64` (or `aarch64`).
 2. Rebuild the DEB: `node packaging/build-combined-deb.js --agent … --mb-base … --control … --arch amd64 --out …`
-   (see `docs/packaging-fixes.md` §4; the self-verify must print
-   `output: logstash | creds: none` and `postinst enables wazuh-agent: yes`).
+   — for arm64 also pass `--mb-archdeb metricbeat-oss-7.10.2-arm64.deb` and
+   `--agent wazuh-agent_4.14.7-1_arm64.deb` (see §2 cross-arch; `docs/packaging-fixes.md` §4).
+   The self-verify must print
+   `output: logstash | creds: none` and `postinst enables wazuh-agent: yes`.
 3. Install on a **fresh** systemd container (not one that already had an
    agent) and run §5 — for both RPM (Rocky) and DEB (Ubuntu) when both changed.
 4. Upload the new `.rpm`/`.deb` to the portal host `unishield360/downloads/`.

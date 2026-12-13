@@ -11,9 +11,13 @@
 | # | OS container | Arch | Package | Status | Date | Notes |
 |---|--------------|------|---------|--------|------|-------|
 | 1 | Rocky Linux 9 | AMD64 (x86_64) | RPM `unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm` | ✅ **PASS** | 2026-12-11 | See §2.1 — required ownership `%attr` + procps fix |
-| 2 | Rocky Linux 9 | ARM64 (aarch64) | RPM `unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm` | ⏳ Pending | — | Need QEMU/binfmt arm64 + aarch64 RPM build |
+| 2 | Rocky Linux 9 | ARM64 (aarch64) | RPM `unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm` | ✅ **PASS** | 2026-12-13 | See §2.2 — built from official arm64 upstream bases, tested under QEMU |
 | 3 | Ubuntu 24.04 | AMD64 (amd64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb` | ✅ **PASS** | 2026-12-13 | See §2.3 — required postinst auto-enable + Logstash config injection |
-| 4 | Ubuntu 24.04 | ARM64 (arm64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb` | ⏳ Pending | — | arm64 DEB predates the fixes (ISSUES #15) — rebuild first, then QEMU arm64 |
+| 4 | Ubuntu 24.04 | ARM64 (arm64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb` | ✅ **PASS** | 2026-12-13 | See §2.4 — arm64 DEB rebuilt from official arm64 bases, tested under QEMU |
+| 5 | Windows 11 | x64 | EXE pair `unishield-agent-4.14.7.exe` + `unishield-metric-agent-7.10.2.exe` (combined) | ⏳ Pending | — | PowerShell script from deploy page; needs VM/Windows Sandbox (see `docs/windows-test-plan.md`) |
+| 6 | Windows 11 | x64 | EXE pair combined 8.10.4 | ⏳ Pending | — | same plan, Metricbeat 8.10.4 |
+| 7 | Windows 11 | x64 | EXE agent-only (`unishield-agent-4.14.7.exe`) | ⏳ Pending | — | must not touch Metricbeat (`hasMb` gate) |
+| 8 | macOS | Intel / Apple Silicon | PKG `wazuh-agent-4.14.7-1.*.pkg` | ⏳ Pending | — | needs Mac hardware |
 
 **Status legend:** ✅ PASS · ❌ FAIL · ⏳ Pending · 🟡 In progress · ⚠️ PASS with warnings
 
@@ -64,16 +68,43 @@ dnf install -y ./unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm
 
 ---
 
-### 2.2 Rocky Linux 9 — ARM64 — RPM (Pending)
+### 2.2 Rocky Linux 9 — ARM64 — RPM (PASS, 2026-12-13)
 
-**Plan**
-1. Enable arm64 emulation: `docker run --privileged --rm tonistiigi/binfmt --install arm64`
-2. Build: `bash packaging/build-rpm.sh aarch64` (cross-arch skips brp-strip).
-3. Run `rockylinux:9`/systemd arm64 container with `--platform linux/arm64`.
-4. Install the aarch64 RPM with the same `WAZUH_*` env and run the §2.4 checklist.
+**Environment**
+- Host: Windows + Docker Desktop, QEMU user-mode emulation (`tonistiigi/binfmt --install arm64`)
+- Image: `geerlingguy/docker-rockylinux9-ansible` (`--platform linux/arm64`, systemd, `uname -m` = `aarch64`)
+- Run: `--privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /tmp`
+- Container `unishield-rocky9-arm`, hostname/agent `rocky9-arm`
 
-**Watch for:** same ownership/`procps-ng` issues; cross-build may need
-`--define '__os_install_post %{nil}'` (already in `build-rpm.sh`).
+**Package build** (cross-arch repack on a native x86_64 `rockylinux:9` container —
+no ARM emulation needed for packaging):
+```bash
+# inside rockylinux:9 + rpm-build/cpio/python3; packaging/ copied in, CRLF stripped
+OUT_DIR=/src/unishield360/downloads bash packaging/build-rpm.sh aarch64
+# upstream bases: wazuh-agent-4.14.7-1.aarch64.rpm, metricbeat-oss-7.10.2-aarch64.rpm
+```
+Verify: `Architecture: aarch64`, `/etc/metricbeat/metricbeat.yml` = Logstash,
+`unishield-metric-agent.service` present, post scriptlet contains
+`systemctl enable wazuh-agent`.
+
+**Install command**
+```bash
+WAZUH_AGENT_NAME=rocky9-arm WAZUH_MANAGER=100.110.74.122 \
+WAZUH_MANAGER_PORT=1514 WAZUH_PROTOCOL=tcp WAZUH_REGISTRATION_PORT=1515 \
+WAZUH_AGENT_GROUP=default \
+dnf install -y ./unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm
+```
+
+**Result**
+- `wazuh-agent` / `unishield-metric-agent` → **active + enabled** (no manual step)
+- `client.keys` → `059 rocky9-arm`
+- `ossec.log` → `Connected to the server ([100.110.74.122]:1514/tcp)`
+- state → `status='connected'`, `msg_sent='672'`, `msg_buffer='0'`
+- metricbeat → `Connection to backoff(async(tcp://100.110.74.122:5044)) established`; `test config` → `Config OK`
+- ownership → `/var/ossec root:wazuh`, `/etc` & `/logs wazuh:wazuh`, `/var/run root:wazuh`
+- OpenSearch (2026-12-13): `metricbeat-7.10.2-2026.12.13` = **91** docs (`host.name=rocky9-arm`); `wazuh-alerts-4.x-2026.12.13` = **168** docs (`agent.name=rocky9-arm`)
+
+**Verdict:** ✅ PASS — arm64 RPM connects to the manager and ships metrics.
 
 ---
 
@@ -124,16 +155,46 @@ Full report with evidence: [`docs/ubuntu-24-04-test-report.md`](./docs/ubuntu-24
 
 ---
 
-### 2.4 Ubuntu 24.04 — ARM64 — DEB (Pending)
+### 2.4 Ubuntu 24.04 — ARM64 — DEB (PASS, 2026-12-13)
 
-**Blocker first:** the current `…_arm64.deb` in `downloads/` predates the
-`postinst`/Logstash fixes (ISSUES #15). Rebuild it with
-`packaging/build-combined-deb.js --arch arm64` using an arm64 `wazuh-agent` and
-arm64 `metricbeat-oss` `.deb` as inputs.
+**Environment**
+- QEMU user-mode emulation (`tonistiigi/binfmt --install arm64`)
+- Image: `geerlingguy/docker-ubuntu2404-ansible` (`--platform linux/arm64`, systemd, `uname -m` = `aarch64`)
+- Container `unishield-ubuntu24-arm`, hostname/agent `ubuntu24-arm`
 
-**Then:** same steps as §2.3 on an arm64 image (`docker run --privileged --rm
-tonistiigi/binfmt --install arm64`, `--platform linux/arm64`), run the §2.5
-checklist.
+**Package build** (on Windows, Node 22.14 + msys `xz`/`zstd` on PATH):
+```bash
+node packaging/build-combined-deb.js \
+  --agent   <wazuh-agent_4.14.7-1_arm64.deb> \
+  --mb-base unishield360/downloads/unishield-metric-agent_7.10.2-1_amd64.deb \
+  --mb-archdeb <metricbeat-oss-7.10.2-arm64.deb> \
+  --control unishield360/downloads/unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb \
+  --arch arm64 \
+  --out unishield360/downloads/unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb
+```
+Builder swapped the Metricbeat ELF (`usr/share/metricbeat/bin/metricbeat`, aarch64,
+82,467,658 bytes), injected the Logstash config, patched `postinst`, set
+`Architecture: arm64` — output 34,552,102 bytes.
+
+**Install command**
+```bash
+apt-get update
+WAZUH_AGENT_NAME=ubuntu24-arm WAZUH_MANAGER=100.110.74.122 \
+WAZUH_MANAGER_PORT=1514 WAZUH_PROTOCOL=tcp WAZUH_REGISTRATION_PORT=1515 \
+WAZUH_AGENT_GROUP=default \
+apt-get install -y ./unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb
+```
+
+**Result**
+- `wazuh-agent` / `unishield-metric-agent` → **active + enabled** (no manual step)
+- `client.keys` → `060 ubuntu24-arm`
+- `ossec.log` → `Connected to the server ([100.110.74.122]:1514/tcp)`
+- state → `status='connected'`, `msg_sent='2169'`, `msg_buffer='0'`
+- metricbeat → `Connection to backoff(async(tcp://100.110.74.122:5044)) established`; `test config` → `Config OK`
+- ownership → `/var/ossec root:wazuh`, `/etc` & `/logs wazuh:wazuh`, `/var/run root:wazuh`
+- OpenSearch (2026-12-13): `metricbeat-7.10.2-2026.12.13` = **762** docs (`host.name=ubuntu24-arm`); `wazuh-alerts-4.x-2026.12.13` = **281** docs (`agent.name=ubuntu24-arm`)
+
+**Verdict:** ✅ PASS — arm64 DEB connects to the manager and ships metrics.
 
 ---
 
@@ -156,11 +217,13 @@ Then check the indexer for `host.name` / `agent.name` == the test agent name.
 |------|--------|----------|------------|--------|-------|
 | 2026-12-11 | 1 | Rocky 9 AMD64 RPM | `rocky9-agent` | ✅ PASS | Ownership + procps + Logstash fixed; data verified in OpenSearch |
 | 2026-12-13 | 3 | Ubuntu 24.04 AMD64 DEB | `ubuntu24-lts` | ✅ PASS | postinst auto-enable + Logstash config injection; 149 metric docs / 283 alert docs verified |
+| 2026-12-13 | 2 | Rocky 9 ARM64 RPM | `rocky9-arm` | ✅ PASS | QEMU arm64; 91 metric docs / 168 alert docs; Config OK |
+| 2026-12-13 | 4 | Ubuntu 24.04 ARM64 DEB | `ubuntu24-arm` | ✅ PASS | QEMU arm64; arm64 DEB rebuilt (#15); 762 metric docs / 281 alert docs |
+| 2026-12-13 | 3 (manual) | Ubuntu 24.04 AMD64 DEB | `ubuntu24-manual` | ✅ PASS | page-script flow on `jrei/systemd-ubuntu:24.04`; fixed deb via host; 1797 metric / 286 alert docs |
 
 ---
 
 ## 6. How to keep this file updated (agents)
-
 1. Run a test from §1 that is `⏳ Pending`.
 2. Add/replace its detail block under §2 (copy §2.5 checklist).
 3. Update the §1 status (`🟡` → `✅`/`❌`) and date.
@@ -168,3 +231,18 @@ Then check the indexer for `host.name` / `agent.name` == the test agent name.
 5. If a **new** issue appears: record it here **and** add it to `AGENTS.md` §4
    with symptom, root cause, and fix, so the next test/agent doesn't repeat it.
 6. Build/runtime rules live in `AGENTS.md` (§2 build, §3 Docker, §4 issues).
+
+---
+
+## 7. Index cleanup log (purged test-agent data)
+
+| Date | Agents | Indices | Docs deleted | Verified |
+|------|--------|---------|--------------|----------|
+| 2026-12-13 | `verify-agent`, `ubuntu24-lts`, `ubuntu24-agent` | `metricbeat-*` (2538), `wazuh-alerts-*` (735), `wazuh-archives-*` (1632) | **4905** | `_count` = 0 in all three families, re-checked after 60 s → still 0 |
+
+Method: `POST <index>/_delete_by_query?conflicts=proceed&refresh=true` with
+`term` on `host.name` (metricbeat) / `agent.name` (alerts + archives);
+`failures=0`. Prerequisite: the producing agents must be offline first, or the
+data reappears. Source agents now removed from the index; the Wazuh manager
+agent entries were left untouched.
+
