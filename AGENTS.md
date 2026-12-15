@@ -278,9 +278,6 @@ If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
 - Every generated DEB recipe must run `sudo apt-get update` **before** `apt-get install -y ./pkg.deb`
   — fresh cloud images (e.g. EC2) have empty APT lists, otherwise apt reports
   `Depends: libc6:amd64 ... but it is not installable` (issue #37).
-- Generated Linux recipes start with `archGuard(p)`: the package arch must match the
-  host (`uname -m`: `x86_64` → amd64, `aarch64`/`arm64` → arm64). On EC2 this matters —
-  Graviton instances are arm64 (issue #38).
 - DEB builds: `node packaging/build-combined-deb.js …` — the injected `postinst`
   block must stay **before** the script's final `exit 0`; use the original
   (unpatched) package as `--control`.

@@ -467,23 +467,6 @@ function linuxVerify(hasAgent, hasMb) {
   return s;
 }
 
-// Linux arch guard: fail before download if the host CPU does not match the
-// package architecture (prevents the confusing "libc6:amd64 not installable"
-// seen when an amd64 package is run on an arm64 EC2/Graviton instance).
-function archGuard(p) {
-  var f = (p.file || "").toLowerCase();
-  var arm = /arm64|aarch64/.test(f);
-  var x86 = /amd64|x86_64/.test(f);
-  if (!arm && !x86) return "";
-  var ok = arm ? "aarch64|arm64" : "x86_64|amd64";
-  var label = arm ? "arm64/aarch64" : "amd64/x86_64";
-  return "# Unishield360 - verify the host CPU matches this package\n" +
-    "case \"$(uname -m)\" in\n" +
-    "  " + ok + ") ;;\n" +
-    "  *) echo 'ERROR: this package is " + label + " but the host is '\"$(uname -m)\"' - choose the " + label + " package on the portal.'; exit 1 ;;\n" +
-    "esac\n";
-}
-
 // RPM install that works across dnf / zypper / yum. SLES ships the package as
 // 'procps' (not 'procps-ng'), so the zypper branch falls back to rpm --nodeps.
 function rpmInstall(p, env) {
@@ -661,13 +644,13 @@ function buildCommand() {
               " WAZUH_REGISTRATION_PORT='" + enr + "'";
     if (name) env += " WAZUH_AGENT_NAME=" + shQuote(name);
     env += " WAZUH_AGENT_GROUP=" + shQuote(pickGroup(groups));
-    if (p.install === "rpm") return archGuard(p) + "# Step 1.1 - Download the agent\n" +
+    if (p.install === "rpm") return "# Step 1.1 - Download the agent\n" +
       "curl" + curlFlag + " -o " + p.file + " " + url + " || { echo 'Download failed'; exit 1; }\n" +
       rpmInstall(p, env) + "\n" +
       "# Step 1.2 - Enable and start the agent service\n" +
       "sudo systemctl enable --now wazuh-agent\n" +
       linuxVerify(true, false);
-    if (p.install === "deb") return archGuard(p) + "# Step 1.1 - Download the agent\n" +
+    if (p.install === "deb") return "# Step 1.1 - Download the agent\n" +
       "curl" + curlFlag + " -o " + p.file + " " + url + " || { echo 'Download failed'; exit 1; }\n" +
       "# Step 1.2 - Refresh package lists, then install (apt resolves dependencies)\n" +
       "sudo apt-get update || { echo 'apt-get update failed'; exit 1; }\n" +
@@ -693,7 +676,7 @@ function buildCommand() {
     env += " WAZUH_AGENT_GROUP=" + shQuote(pickGroup(groups));
     var lsHost = getLsHost(ip);
     var linuxMbPatch = linuxOutputPatch(lsHost);
-    return archGuard(p) + "# Step 1.1 - Download the combined agent (Wazuh + Metricbeat)\n" +
+    return "# Step 1.1 - Download the combined agent (Wazuh + Metricbeat)\n" +
       "curl -sk -o " + p.file + " '" + url + "' || { echo 'Download failed'; exit 1; }\n" +
       "# Step 1.2 - Refresh package lists, then install (apt resolves dependencies) and enable the agent\n" +
       "sudo apt-get update || { echo 'apt-get update failed'; exit 1; }\n" +
@@ -715,7 +698,7 @@ function buildCommand() {
     renv += " WAZUH_AGENT_GROUP=" + shQuote(pickGroup(groups));
     var rlsHost = getLsHost(ip);
     var rpmMbPatch = linuxOutputPatch(rlsHost);
-    return archGuard(p) + "# Step 1.1 - Download the combined agent (Wazuh + Metricbeat)\n" +
+    return "# Step 1.1 - Download the combined agent (Wazuh + Metricbeat)\n" +
       "curl" + curlFlag + " -o " + p.file + " " + url + " || { echo 'Download failed'; exit 1; }\n" +
       rpmInstall(p, renv) + "\n" +
       "sudo systemctl enable --now wazuh-agent\n" +
@@ -802,7 +785,7 @@ function buildCommand() {
   if (p.install === "metricbeat-linux") {
     var linuxPatch = linuxOutputPatch(lsHost);
     if (/\.deb$/.test(p.file)) {
-      return archGuard(p) + "# Step 1.1 - Download the Metricbeat agent\n" +
+      return "# Step 1.1 - Download the Metricbeat agent\n" +
         "curl -sk -o " + p.file + " '" + url + "' || { echo 'Download failed'; exit 1; }\n" +
         "# Step 1.2 - Refresh package lists, then install (apt resolves dependencies)\n" +
         "sudo apt-get update || { echo 'apt-get update failed'; exit 1; }\n" +
@@ -811,7 +794,7 @@ function buildCommand() {
         linuxVerify(false, true);
     }
     if (/\.rpm$/.test(p.file)) {
-      return archGuard(p) + "# Step 1.1 - Download the Metricbeat agent\n" +
+      return "# Step 1.1 - Download the Metricbeat agent\n" +
         "curl -sk -o " + p.file + " '" + url + "' || { echo 'Download failed'; exit 1; }\n" +
         "# Step 1.2 - Install with the system package manager (dnf / zypper / yum)\n" +
         "if command -v dnf >/dev/null 2>&1; then sudo dnf install -y ./" + p.file + "\n" +
