@@ -275,6 +275,9 @@ If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
 - Keep Linux test scripts/bash files LF-normalized when copying into Linux.
 - Prefer `dnf install ./pkg.rpm` over `rpm -ihv` in any generated install script.
 - Prefer `apt-get install -y ./pkg.deb` over `dpkg -i` in any generated install script (dependencies).
+- Every generated DEB recipe must run `sudo apt-get update` **before** `apt-get install -y ./pkg.deb`
+  — fresh cloud images (e.g. EC2) have empty APT lists, otherwise apt reports
+  `Depends: libc6:amd64 ... but it is not installable` (issue #37).
 - DEB builds: `node packaging/build-combined-deb.js …` — the injected `postinst`
   block must stay **before** the script's final `exit 0`; use the original
   (unpatched) package as `--control`.
