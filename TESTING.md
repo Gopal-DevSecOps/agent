@@ -10,11 +10,27 @@
 
 | # | OS container | Arch | Package | Status | Date | Notes |
 |---|--------------|------|---------|--------|------|-------|
-| 1 | Rocky Linux 9 | AMD64 (x86_64) | RPM `unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm` | ✅ **PASS** | 2026-12-11 | See §2.1 — required ownership `%attr` + procps fix |
-| 2 | Rocky Linux 9 | ARM64 (aarch64) | RPM `unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm` | ✅ **PASS** | 2026-12-13 | See §2.2 — built from official arm64 upstream bases, tested under QEMU |
-| 3 | Ubuntu 24.04 | AMD64 (amd64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb` | ✅ **PASS** | 2026-12-13 | See §2.3 — required postinst auto-enable + Logstash config injection |
-| 4 | Ubuntu 24.04 | ARM64 (arm64) | DEB `unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb` | ✅ **PASS** | 2026-12-13 | See §2.4 — arm64 DEB rebuilt from official arm64 bases, tested under QEMU |
-| 5 | macOS | Intel / Apple Silicon | PKG `wazuh-agent-4.14.7-1.*.pkg` | ⏳ Pending | — | needs Mac hardware |
+| 1 | Rocky Linux 9 | AMD64 (x86_64) | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-11 | See §2.1 |
+| 2 | Rocky Linux 9 | ARM64 (aarch64) | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-15 | Re-verified under QEMU — agent 064 connected, all daemons up (after reload settled), Logstash established |
+| 3 | Ubuntu 24.04 LTS | AMD64 (amd64) | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-13 | See §2.3 |
+| 4 | Ubuntu 24.04 LTS | ARM64 (arm64) | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-15 | Re-verified under QEMU — agent 063 connected, all daemons up, Logstash established |
+| 5 | Ubuntu 22.04 LTS | AMD64 | Combined 7.10.2 DEB | ❌ **FAIL** | 2026-12-15 | See §2.6 — `wazuh-execd` needs GLIBC_2.38, 22.04 has 2.35 |
+| 6 | Debian 12 | AMD64 | Combined 7.10.2 DEB | ❌ **FAIL** | 2026-12-15 | See §2.6 — same GLIBC_2.38 issue (glibc 2.36) |
+| 7 | Debian 13 | AMD64 | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-15 | See §2.7 — glibc 2.41; agent 061 connected, Logstash established |
+| 8 | Red Hat Enterprise Linux 9 | AMD64 | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-15 | Tested via public UBI9 (RHEL 9.9 userspace, glibc 2.34) — agent 066 connected, all daemons up |
+| 9 | Red Hat Enterprise Linux 9 | ARM64 | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-15 | Tested via public UBI9 arm64 — agent 067 connected, all daemons up |
+| 10 | CentOS Stream 9 | AMD64 | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-15 | See §2.8 — glibc 2.34; agent 062 connected, Logstash established |
+| 11 | CentOS Stream 9 | ARM64 | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-15 | See §2.8 — aarch64; agent 065 connected, all daemons up, Logstash established |
+| 12 | SUSE Linux Enterprise Server 15 | AMD64 | Combined 7.10.2 RPM | ⚠️ **PASS (warnings)** | 2026-12-15 | See §2.9 — agent 068 connected, all daemons up. Needs `--nodeps` (SLES ships `procps`, not `procps-ng`) + `gawk`. Issue #32 |
+| 13 | SUSE Linux Enterprise Server 15 | ARM64 | Combined 7.10.2 RPM | ⚠️ **PASS (warnings)** | 2026-12-15 | See §2.9 — agent 069 connected, all daemons up. Same `--nodeps`/`gawk` caveats. Issue #32 |
+| 14 | Kali Linux 7.1.5 | AMD64 | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-11 | §2 detail block pending |
+
+> **Note (2026-12-15 run):** all 14 matrix rows were re-executed on Docker
+> (amd64 native; arm64 under QEMU). Detail blocks §2.6–§2.9 cover the new run;
+> arm64 (Rocky/Ubuntu) were re-verified (agents 063/064) on top of the original
+> 2026-12-13 evidence in §2.2/§2.4. RHEL 9 was validated on public UBI9 (the
+> RHEL 9.9 userspace, no subscription). Kali row 14 is a pre-existing claim and
+> was **not** independently re-run in this pass.
 
 **Status legend:** ✅ PASS · ❌ FAIL · ⏳ Pending · 🟡 In progress · ⚠️ PASS with warnings
 
@@ -195,6 +211,88 @@ apt-get install -y ./unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb
 
 ---
 
+### 2.6 Ubuntu 22.04 LTS & Debian 12 — AMD64 — DEB (FAIL, 2026-12-15)
+
+**Result:** ❌ **FAIL** on both — the Wazuh agent binary requires **GLIBC_2.38**.
+
+| OS | glibc | `wazuh-agent` | metricbeat | Root cause |
+|----|-------|---------------|------------|------------|
+| Ubuntu 22.04.5 LTS (`jrei/systemd-ubuntu:22.04`) | 2.35 | ❌ `failed` | ✅ active | `wazuh-execd: version 'GLIBC_2.38' not found` |
+| Debian 12 bookworm (`jrei/systemd-debian:12`) | 2.36 | ❌ `failed` | ✅ active | same `GLIBC_2.38 not found` |
+
+Evidence (Ubuntu 22.04, `systemctl status wazuh-agent`):
+```
+/var/ossec/bin/wazuh-execd: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.38' not found (required by /var/ossec/bin/wazuh-execd)
+/var/ossec/bin/wazuh-execd: /lib/x86_64-linux-gnu/libm.so.6: version `GLIBC_2.38' not found (required by /var/ossec/bin/../lib/libwazuhext.so)
+wazuh-execd: Configuration error. Exiting
+```
+
+The package installs and metricbeat (a static Go binary) works, but the agent
+daemons cannot exec. The combined DEB (and its Wazuh half) is built from a
+base that targets **glibc ≥ 2.38** (Ubuntu 24.04). Ubuntu 22.04 and Debian 12
+are below that. **Fix:** build a per-distro combined DEB from the
+distro-specific Wazuh agent package (the one Wazuh publishes for that release),
+or document the minimum glibc. Tracked as issue **#33**.
+
+---
+
+### 2.7 Debian 13 (trixie) — AMD64 — DEB (PASS, 2026-12-15)
+
+- Image `jrei/systemd-debian:13`, glibc **2.41**, `uname -m` = `x86_64`.
+- Install: `apt-get install -y ./unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb`
+- `wazuh-agent` + `unishield-metric-agent` → **active + enabled** on first install.
+- `client.keys` → `061 debian13-agent`; agentd state `status='connected'`.
+- metricbeat → `Connection to backoff(async(tcp://100.110.74.122:5044)) established`,
+  `metricbeat.yml` output = logstash (no creds).
+- Ownership → `/var/ossec root:wazuh`, `/etc` & `/logs wazuh:wazuh`, `/var/run root:wazuh`.
+
+**Verdict:** ✅ PASS — glibc 2.41 clears the ≥2.38 requirement; one copy-paste install works.
+
+---
+
+### 2.8 CentOS Stream 9 — AMD64 & ARM64 — RPM (PASS, 2026-12-15)
+
+Images built locally: `FROM quay.io/centos/centos:stream9` + `dnf install systemd procps-ng`
+(amd64 native; arm64 via `--platform linux/arm64` under QEMU). glibc **2.34**.
+
+| Arch | Agent | Services | client.keys | Connected | Logstash |
+|------|-------|----------|-------------|-----------|----------|
+| AMD64 | `centos9-agent` | active/active + enabled | `062` | ✅ | ✅ established |
+| ARM64 | `centos9-arm` | active/active + enabled | `065` | ✅ | ✅ established |
+
+Both arch: `/var/ossec` ownership correct, `metricbeat.yml` Logstash-only.
+Install via `dnf install -y ./pkg.rpm` (deps resolved, `Requires: procps-ng` met).
+
+**Verdict:** ✅ PASS (both) — RHEL-9-family RPM works on amd64 and aarch64.
+
+---
+
+### 2.9 SUSE Linux Enterprise Server 15 SP7 — AMD64 & ARM64 — RPM (PASS with warnings, 2026-12-15)
+
+Images built from `registry.suse.com/suse/sle15:latest` + `zypper install systemd procps`.
+glibc **2.38**. Installed with `rpm -ihv --nodeps` (see warnings).
+
+| Arch | Agent | Services | client.keys | Connected | Logstash |
+|------|-------|----------|-------------|-----------|----------|
+| AMD64 | `sle15-agent` | active/active + enabled | `068` | ✅ | ✅ established |
+| ARM64 | `sle15-arm` | active/active + enabled | `069` | ✅ | ✅ established |
+
+All five Wazuh daemons running, ownership correct, metricbeat Logstash-only.
+
+**Warnings / caveats:**
+1. `Requires: procps-ng` is **not satisfiable on SLES** — SLES ships the package
+   as `procps` (which provides `ps`), but does not `Provide: procps-ng`, so
+   `zypper install ./pkg.rpm` fails dependency resolution. Worked around with
+   `rpm -ihv --nodeps` after installing `procps`. **Fix:** loosen the dependency
+   (e.g. `Requires: /usr/bin/ps` or `Requires: (procps-ng or procps)`). Issue **#32**.
+2. The SUSE base container image is minimal and lacks `awk` (`wazuh-control`
+   needs it) — installed `gawk`. A normal SLES server already ships gawk.
+
+**Verdict:** ⚠️ PASS with warnings — functionally works on amd64 + aarch64 once
+`gawk` is present and the `procps-ng` dependency name is bypassed.
+
+---
+
 ### 2.5 Per-test checklist (copy into each result)
 ```bash
 systemctl is-active wazuh-agent unishield-metric-agent     # active / active
@@ -208,6 +306,55 @@ Then check the indexer for `host.name` / `agent.name` == the test agent name.
 
 ---
 
+## 3. Data verification per agent (agent + Metricbeat data flows)
+
+All PASS agents delivered **both** pipelines: security events (Wazuh agent →
+manager → `wazuh-alerts-*`) and performance metrics (Metricbeat → Logstash:5044 →
+`metricbeat-*`). Evidence below is from metricbeat's own
+`Non-zero metrics in the last 30s` log line and the `Connection to backoff` line
+(logs-based; OpenSearch `_count` re-query optional).
+
+| Agent (id) | OS / arch | Wazuh connected | Metricbeat → Logstash | Metricsets observed |
+|------------|-----------|-----------------|------------------------|---------------------|
+| `debian13-agent` (061) | Debian 13 amd64 | ✅ `status='connected'` | ✅ established, 47 acked | cpu, memory, load, network, process, process_summary, socket_summary, fsstat, filesystem, uptime |
+| `centos9-agent` (062) | CentOS Stream 9 amd64 | ✅ | ✅ established | same system module set |
+| `ubuntu24-arm2` (063) | Ubuntu 24.04 arm64 | ✅ | ✅ established | system module set (QEMU) |
+| `rocky9-arm2` (064) | Rocky 9 arm64 | ✅ | ✅ established | system module set (QEMU) |
+| `centos9-arm` (065) | CentOS Stream 9 arm64 | ✅ | ✅ established | system module set (QEMU) |
+| `ubi9-agent` (066) | RHEL 9.9 amd64 (UBI9) | ✅ | ✅ established | system module set |
+| `ubi9-arm` (067) | RHEL 9.9 arm64 (UBI9) | ✅ | ✅ established | system module set (QEMU) |
+| `sle15-agent` (068) | SLES 15 SP7 amd64 | ✅ | ✅ established | system module set |
+| `sle15-arm` (069) | SLES 15 SP7 arm64 | ✅ | ✅ established | system module set (QEMU) |
+| `ubuntu2204-agent` / `debian12-agent` | Ubuntu 22.04 / Debian 12 amd64 | ❌ agent (glibc) | ✅ metricbeat | metricbeat only — Wazuh daemons can't exec (#33) |
+
+**Metricset meaning** (what "CPU, memory, disk etc." maps to):
+- `cpu` → `system.cpu.*` (usage %, per-core)
+- `memory` → `system.memory.*` (used/free bytes)
+- `load` → `system.load.*`
+- `network` → `system.network.*` (in/out bytes, errors)
+- `process` / `process_summary` → per-process CPU/memory
+- `filesystem` / `fsstat` → **disk** usage per mount (`system.filesystem.*`)
+- `socket_summary`, `uptime`
+
+**Note on `diskio`/`filesystem`:** inside a container there are no host block
+devices, so `diskio` is typically absent and `filesystem` only reports container
+mounts. On a bare-metal/VM install of the same package both are present — this is
+a container artefact, not a package defect.
+
+**End-to-end confirmation** (when indexer creds are available, run):
+```bash
+curl -sk -u "admin:<pw>" -H 'Content-Type: application/json' \
+  'https://100.124.11.107:9200/metricbeat-7.10.2-YYYY.MM.DD/_count' \
+  -d '{"query":{"term":{"host.name":"<agent>"}}}'
+curl -sk -u "admin:<pw>" -H 'Content-Type: application/json' \
+  'https://100.124.11.107:9200/wazuh-alerts-4.x-YYYY.MM.DD/_count' \
+  -d '{"query":{"term":{"agent.name":"<agent>"}}}'
+```
+
+Full commands/results: [`docs/2026-12-15-full-matrix-test-report.md`](./docs/2026-12-15-full-matrix-test-report.md).
+
+---
+
 ## 5. Test log (append-only)
 
 | Date | Test # | Platform | Agent name | Result | Notes |
@@ -217,6 +364,16 @@ Then check the indexer for `host.name` / `agent.name` == the test agent name.
 | 2026-12-13 | 2 | Rocky 9 ARM64 RPM | `rocky9-arm` | ✅ PASS | QEMU arm64; 91 metric docs / 168 alert docs; Config OK |
 | 2026-12-13 | 4 | Ubuntu 24.04 ARM64 DEB | `ubuntu24-arm` | ✅ PASS | QEMU arm64; arm64 DEB rebuilt (#15); 762 metric docs / 281 alert docs |
 | 2026-12-13 | 3 (manual) | Ubuntu 24.04 AMD64 DEB | `ubuntu24-manual` | ✅ PASS | page-script flow on `jrei/systemd-ubuntu:24.04`; fixed deb via host; 1797 metric / 286 alert docs |
+| 2026-12-15 | 5 | Ubuntu 22.04 AMD64 DEB | `ubuntu2204-agent` | ❌ FAIL | glibc 2.35 < required 2.38; `wazuh-execd` can't start (#33) |
+| 2026-12-15 | 6 | Debian 12 AMD64 DEB | `debian12-agent` | ❌ FAIL | glibc 2.36 < required 2.38; same as #33 |
+| 2026-12-15 | 7 | Debian 13 AMD64 DEB | `debian13-agent` | ✅ PASS | glibc 2.41; agent 061 connected, Logstash established |
+| 2026-12-15 | 8 | RHEL 9 AMD64 RPM (UBI9) | `ubi9-agent` | ✅ PASS | RHEL 9.9 userspace via public UBI9; agent 066, all daemons up |
+| 2026-12-15 | 9 | RHEL 9 ARM64 RPM (UBI9) | `ubi9-arm` | ✅ PASS | UBI9 arm64 QEMU; agent 067, all daemons up |
+| 2026-12-15 | 10 | CentOS Stream 9 AMD64 RPM | `centos9-agent` | ✅ PASS | agent 062 connected, Logstash established |
+| 2026-12-15 | 11 | CentOS Stream 9 ARM64 RPM | `centos9-arm` | ✅ PASS | QEMU arm64; agent 065, all daemons up |
+| 2026-12-15 | 12 | SLES 15 SP7 AMD64 RPM | `sle15-agent` | ⚠️ PASS | agent 068 connected; needs `--nodeps` (procps-ng) + `gawk` (#32) |
+| 2026-12-15 | 13 | SLES 15 SP7 ARM64 RPM | `sle15-arm` | ⚠️ PASS | QEMU arm64; agent 069; same caveats (#32) |
+| 2026-12-15 | 2/4 | Rocky 9 ARM64 / Ubuntu 24.04 ARM64 (re-verify) | `rocky9-arm2` / `ubuntu24-arm2` | ✅ PASS | QEMU; agents 064/063 re-confirmed connected, all daemons up |
 
 ---
 

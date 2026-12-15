@@ -11,7 +11,7 @@
 
 **Status legend:** ✅ Fixed & verified · 🟡 Fixed, needs re-test · ⚠️ Mitigated · ❌ Open · ℹ️ Note
 
-Last updated: 2026-12-13 (Ubuntu 24.04 LTS + ARM64 QEMU tests)
+Last updated: 2026-12-15 (full re-run: Debian 13, CentOS 9, RHEL/UBI9, SLES 15; Ubuntu 22.04/Debian 12 glibc FAIL; arm64 re-verify)
 
 ---
 
@@ -36,6 +36,8 @@ Last updated: 2026-12-13 (Ubuntu 24.04 LTS + ARM64 QEMU tests)
 | 15 | ✅ Fixed | DEB arm64 | `unishield-agent-combined_..._arm64.deb` shipped the *old* config + postinst | it was built before fixes #9/#10; no arm64 `wazuh-agent`/`metricbeat-oss` inputs were on hand | rebuilt with `build-combined-deb.js --arch arm64` (arm64 agent + `--mb-archdeb metricbeat-oss-7.10.2-arm64.deb`); verified on Ubuntu 24.04 arm64 under QEMU (agent `060`, 762 metric / 281 alert docs) | ✅ verified (Ubuntu 24.04 ARM64) |
 | 16 | ❌ Open | DEB standalone | `unishield-metric-agent_*.deb` still ship `output.elasticsearch` + hardcoded creds | there is no builder for those debs in this repo (built externally); the portal script rewrites the config on install, but the file itself leaks a secret | rebuild from `packaging/metricbeat/*`, or patch the config in place; rotate the credential | ❌ Open |
 | 31 | ❌ Open | Portal | `https://100.124.11.107:3096/downloads/...` still serves the **old** amd64/arm64 DEB and RPMs (verified: amd64 DEB length 28,687,316 vs fixed 28,765,616) | rebuilt artifacts were produced locally but not uploaded to the portal host; the page downloads these files directly | upload the rebuilt `unishield-agent-combined_*` (amd64, arm64) and aarch64 RPM to `unishield360/downloads/` on the portal host, then re-test from the page | ❌ action needed |
+| 32 | High | SLES RPM | `zypper install ./pkg.rpm` fails: `nothing provides 'procps-ng'`; agent daemons also need `awk` | the spec hard-codes `Requires: procps-ng`; SLES ships the package as `procps` (provides `ps`) without `Provide: procps-ng`. The SLES BCI/micro image also lacks `gawk` | loosen the dependency to `Requires: /usr/bin/ps` (or `(procps-ng or procps)`); a normal SLES server already has `gawk`. Tested with `rpm -ihv --nodeps` + `gawk` — works (agents 068/069). See TESTING.md §2.9 | 🟡 mitigated (needs spec fix) |
+| 33 | High | DEB (glibc) | Combined DEB installs but `wazuh-agent` is `failed` on Ubuntu 22.04 (glibc 2.35) and Debian 12 (glibc 2.36): `wazuh-execd: version 'GLIBC_2.38' not found` | the Wazuh agent ELF is built against **glibc ≥ 2.38** (Ubuntu 24.04 base); older distros cannot exec it. Metricbeat (static Go) still runs | build per-distro combined DEBs from the distro-specific Wazuh agent package (jammy/bookworm bases), or document `glibc ≥ 2.38` as the minimum. See TESTING.md §2.6 | ❌ Open |
 
 ---
 
@@ -55,6 +57,9 @@ All fixed and validated: generated scripts parse with the PowerShell AST parser
 | 23 | Medium | A Linux Metricbeat package that is neither `.deb` nor `.rpm` fell through to the **PowerShell** generator | missing else-branch | explicit error string instead of falling through |
 | 24 | Low | Windows agents never received a Wazuh group | the code filtered `default` out of the group list | `default` is always included (it cannot be deselected in the UI either) |
 | 25 | Low | Dead OpenSearch plumbing (`osUrl`/`osUser`/`osPass`/`mbIndex` hidden fields still read by the generator; `mbIndex` auto-sync; `normOsUrl`; `downloadInstaller`; `mode`/`mbIndex` params) | leftover from the "report to Elasticsearch" era | removed the fields, listeners, sync block and dead functions; `mbContentLines(lsHost)` / `psOutputPatch(paths, lsHost)` / `linuxOutputPatch(lsHost)` simplified |
+| 34 | High | RPM install command on SLES fails (`dnf: command not found`, then `procps-ng` dependency) | the generated RPM recipe hard-codes `dnf install -y ./pkg.rpm`; SLES uses `zypper` and ships `procps` (not `procps-ng`) (#32) | detect `dnf`/`zypper`/`yum`; pre-install `procps`+`gawk`; fall back to `rpm -i` if the dep name is unsatisfiable. **Planned** (deploy-script hardening) |
+| 35 | High | Ubuntu 22.04 / Debian 12: script reports a clean install but `wazuh-agent` never starts (glibc) and there is no post-install check | generated DEB recipe has no glibc preflight and no `systemctl is-active`/`client.keys` verification (#33) | add `ldd --version` glibc ≥ 2.38 preflight + post-install verify block with `journalctl` hint. **Planned** |
+| 36 | Medium | Empty agent name / duplicate name silently rejected; a name containing `'` can break the Linux one-liner; multi-group via comma is unreliable | no shell-escaping of `WAZUH_AGENT_NAME` on Linux, no duplicate-name warning, and `WAZUH_AGENT_GROUP` only reliably takes one group (#13, #24) | shell-escape the name, warn on empty/duplicate, and use a single installer group (multi-group = manager-side). **Planned** |
 
 ---
 
