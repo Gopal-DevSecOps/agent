@@ -179,3 +179,26 @@ wazuh-execd: Configuration error. Exiting
 - metricbeat log → `Connection to backoff(async(tcp://100.110.74.122:5044)) established`.
 - `/var/ossec root:wazuh`, `/var/ossec/etc` & `/logs wazuh:wazuh`, `/var/ossec/var/run root:wazuh`.
 - `metricbeat.yml` output = `logstash`, no credentials.
+
+---
+
+## 17. Fix round (same day, after this report)
+
+Both open issues from §15 are now resolved and re-verified:
+
+| # | Resolution | Evidence |
+|---|------------|----------|
+| 33 (glibc) | Root cause was a **stale** `unishield-agent_4.14.7-1_amd64.deb` built against glibc 2.38. The **current official** `wazuh-agent_4.14.7-1_amd64.deb` needs only `GLIBC_2.6`. Rebuilt the combined amd64 DEB from it (`build-combined-deb.js --agent <official> --control <official> --mb-base …`). New package max `GLIBC_2.6`. | Ubuntu 22.04 agent **070**, Debian 12 agent **071** — both `active`, connected, Logstash established. No per-distro build required. |
+| 32 (SLES) | Spec changed to `Requires: /usr/bin/ps`; generated SLES recipe uses `zypper -n --no-gpg-checks install` (unsigned-RPM non-interactive abort) and pre-installs `procps` + `gawk`. | SLES 15 SP7 amd64: `zypper -n --no-gpg-checks install` succeeded **without `--nodeps`**; agent **073** connected. |
+
+Also in this round:
+- Standalone `unishield-metric-agent_7.10.2-1_amd64.deb` repacked with the
+  creds-free Logstash template (`output.elasticsearch: 0`, `creds: 0`); 8.10.4 was
+  already clean. Issue #16 resolved.
+- RPM rebuilt for x86_64 + aarch64 with the new dependency.
+- `deploy-agent.html`: `buildCommand()` hardened — distro-aware package manager
+  (`dnf`/`zypper`/`yum` + `--no-gpg-checks`), post-install verify block
+  (`is-active`, `client.keys`, "Connected to the server", metricbeat "Connection
+  to backoff"), POSIX shell-escaping of `WAZUH_AGENT_NAME`, single installer
+  group, bounds-checked download errors, and corrected `services` metadata to
+  `wazuh-agent`.

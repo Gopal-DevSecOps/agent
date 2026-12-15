@@ -72,6 +72,11 @@ install -m 0644 "$TPL/unishield-metric-agent.service" "$ROOT/etc/systemd/system/
 rm -rf "$ROOT/usr/share/metricbeat" "$ROOT/etc/systemd/system/metricbeat.service" \
        "$ROOT/usr/lib/systemd/system/metricbeat.service" "$ROOT/etc/metricbeat/metricbeat.reference.yml" 2>/dev/null || true
 
+# RHEL9's brp-mangle-shebangs rejects the upstream `#!/usr/bin/env python`
+# shebang (kaspersky.py) with a fatal ERROR on native builds; normalize it.
+find "$ROOT/var/ossec" -type f -name '*.py' -exec \
+  sed -i '1s|^#!/usr/bin/env python$|#!/usr/bin/env python3|' {} + 2>/dev/null || true
+
 echo ">> building file list"
 # Use the agent package's own file list (includes the empty dirs such as
 # /var/ossec/logs that its %post relies on), keeping only entries present in
@@ -205,7 +210,7 @@ Release: {release}
 Summary: UniShield360 Agent + Metricbeat OSS (combined)
 License: Proprietary
 AutoReqProv: yes
-Requires: procps-ng
+Requires: /usr/bin/ps
 Conflicts: wazuh-agent, metricbeat, unishield-agent, unishield-metric-agent
 Obsoletes: wazuh-agent, metricbeat, unishield-agent, unishield-metric-agent
 Provides: unishield-agent, unishield-metric-agent

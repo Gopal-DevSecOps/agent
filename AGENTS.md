@@ -79,7 +79,8 @@ Correct ownership the package must produce:
 | `/var/lib/metricbeat` | 0755 | `root:root` |
 
 Also required in the spec:
-- `Requires: procps-ng` (the `wazuh-control` script needs `ps`).
+- `Requires: /usr/bin/ps` (the `wazuh-control` script needs `ps`; a file dep is
+  satisfied by both RHEL `procps-ng` and SUSE `procps`, unlike `Requires: procps-ng`).
 - `/var/lib/metricbeat` must be shipped (unit uses it as `--path.data`).
 
 ### Gotcha: Python `%` formatting
@@ -202,15 +203,18 @@ dnf install -y ./unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm
 | 14 | High | deploy page: Windows "Combined" installed only the agent; MSI 32/64 identical; config patch could delete the `metricbeat` service | matrix pointed combined at an agent-only `.exe`, no 32-bit build exists, and `psOutputPatch` used a broad recursive search + deleted the service first | combined = agent `.exe` + matching metricbeat `.exe`; single "Windows 64-bit" platform; bounded config paths; service re-created only when the exe is beside the config — see `docs/deploy-agent-script-fixes.md` |
 
 ### Notes that prevent false alarms
-- **Combined DEB needs glibc ≥ 2.38** (issue #33). Ubuntu 22.04 (2.35) and
-  Debian 12 (2.36) install fine but `wazuh-execd` fails with
-  `version 'GLIBC_2.38' not found`. Verified PASS on Ubuntu 24.04, Debian 13,
-  CentOS/Rocky/RHEL(UBI9) 9 and SLES 15. Build per-distro if older glibc targets
-  are required. See `TESTING.md` §2.6 / §2.7.
-- **SLES RPM needs `--nodeps`** (issue #32): `Requires: procps-ng` is not
-  satisfiable (SLES ships `procps`); also install `gawk` (minimal images lack
-  `awk`, which `wazuh-control` needs). Verified PASS with `rpm -ihv --nodeps` on
-  SLES 15 SP7 amd64+arm64. See `TESTING.md` §2.9.
+- **Old-glibc distros are fixed** (issue #33, resolved). The combined DEB must be
+  built from the *current official* `wazuh-agent_4.14.7-1_<arch>.deb`, whose ELFs
+  need only **GLIBC_2.6**. Rebuilding from a stale agent base (one built against
+  glibc 2.38) makes `wazuh-execd` fail with `version 'GLIBC_2.38' not found` on
+  Ubuntu 22.04 (2.35) and Debian 12 (2.36). With the official base both PASS
+  (agents 070/071). No per-distro build needed — just keep the base deb fresh.
+  See `TESTING.md` §2.6.
+- **SLES RPM installs natively now** (issue #32, resolved): the spec uses
+  `Requires: /usr/bin/ps` (satisfied by both `procps-ng` and SUSE `procps`), and
+  the generated SLES recipe runs `zypper -n --no-gpg-checks install` (zypper
+  refuses unsigned local RPMs non-interactively) plus pre-installs `procps` +
+  `gawk`. Verified on SLES 15 SP7 (agent 073) — no `--nodeps`. See `TESTING.md` §2.9.
 - `/var/ossec/etc/ossec.conf` is **not** in the rebuilt package's file list (it is
   recreated by the upstream `%post` scriptlet using the `WAZUH_*` env vars). It
   still exists after install and is correctly `root:wazuh`. Do not chase this.

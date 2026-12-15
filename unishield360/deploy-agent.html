@@ -376,11 +376,11 @@ var MATRIX = {
   "deb-amd64|agent": { base: MY_BASE, file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", desc: "Security agent only (no metrics).", includes: AGENT_INC, services: ["wazuh-agent"] },
   "deb-amd64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
   "deb-amd64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
-  "deb-amd64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
-  "deb-amd64|combined-8104": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
+  "deb-amd64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
+  "deb-amd64|combined-8104": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
   // ===== DEB aarch64 =====
   "deb-aarch64|agent": { base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", desc: "Security agent only, for ARM64 devices.", includes: ["UniShield360 Agent 4.14.7 (arm64)"], services: ["wazuh-agent"] },
-  "deb-aarch64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7 (arm64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
+  "deb-aarch64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7 (arm64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["wazuh-agent", "unishield-metric-agent"] },
   // ===== Windows 64-bit (single x64 installer;32-bit removed: no separate
   //      32-bit build exists — both old options pointed at the same file) =====
   "msi-64|agent": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Security agent only.", includes: AGENT_INC, services: ["WazuhSvc"] },
@@ -439,6 +439,48 @@ function getLsHost(ip) {
 function qArg(v) {
   if (/[\s"'&^%]/.test(v)) return '"' + v.replace(/"/g, '\\"') + '"';
   return v;
+}
+
+// Escape a value for a POSIX single-quoted shell string.
+function shQuote(v) {
+  return "'" + String(v).replace(/'/g, "'\\''") + "'";
+}
+
+// Wazuh's installer accepts ONE group; extra groups are assigned on the
+// manager. Prefer an explicit non-default group, else "default".
+function pickGroup(groups) {
+  for (var i = 0; i < groups.length; i++) { if (groups[i] !== "default") return groups[i]; }
+  return "default";
+}
+
+// Linux post-install verification (agent / metricbeat / both).
+function linuxVerify(hasAgent, hasMb) {
+  var s = "# Unishield360 - verify the install\n";
+  if (hasAgent && hasMb) s += "systemctl is-active wazuh-agent unishield-metric-agent\n";
+  else if (hasAgent) s += "systemctl is-active wazuh-agent\n";
+  else s += "systemctl is-active unishield-metric-agent\n";
+  if (hasAgent) {
+    s += "sudo cat /var/ossec/etc/client.keys 2>/dev/null | cut -c1-45\n";
+    s += "sudo grep -h \"Connected to the server\" /var/ossec/logs/ossec.log 2>/dev/null | tail -1\n";
+  }
+  if (hasMb) s += "sudo grep -h \"Connection to backoff\" /var/log/metricbeat/metricbeat 2>/dev/null | tail -1\n";
+  return s;
+}
+
+// RPM install that works across dnf / zypper / yum. SLES ships the package as
+// 'procps' (not 'procps-ng'), so the zypper branch falls back to rpm --nodeps.
+function rpmInstall(p, env) {
+  return "# Unishield360 - install with the system package manager\n" +
+    "if command -v dnf >/dev/null 2>&1; then\n" +
+    "  sudo" + env + " dnf install -y ./" + p.file + "\n" +
+    "elif command -v zypper >/dev/null 2>&1; then\n" +
+    "  sudo zypper -n install procps gawk >/dev/null 2>&1 || true\n" +
+    "  sudo" + env + " zypper -n --no-gpg-checks install ./" + p.file + " || { echo 'WARN: zypper unmet deps (procps-ng) - using rpm --nodeps'; sudo" + env + " rpm -i --nodeps ./" + p.file + "; }\n" +
+    "elif command -v yum >/dev/null 2>&1; then\n" +
+    "  sudo" + env + " yum install -y ./" + p.file + "\n" +
+    "else\n" +
+    "  sudo" + env + " rpm -i ./" + p.file + "\n" +
+    "fi";
 }
 
 // ---- Metricbeat output-block helpers ----
@@ -600,16 +642,21 @@ function buildCommand() {
               " WAZUH_MANAGER_PORT='" + port + "'" +
               " WAZUH_PROTOCOL='" + proto + "'" +
               " WAZUH_REGISTRATION_PORT='" + enr + "'";
-    if (name) env += " WAZUH_AGENT_NAME='" + name + "'";
-    if (groups.length) env += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
-    if (p.install === "rpm") return "# Step 1.1 - Download and install the agent\n" +
-      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " dnf install -y ./" + p.file + "\n" +
+    if (name) env += " WAZUH_AGENT_NAME=" + shQuote(name);
+    env += " WAZUH_AGENT_GROUP=" + shQuote(pickGroup(groups));
+    if (p.install === "rpm") return "# Step 1.1 - Download the agent\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " || { echo 'Download failed'; exit 1; }\n" +
+      rpmInstall(p, env) + "\n" +
       "# Step 1.2 - Enable and start the agent service\n" +
-      "sudo systemctl enable --now wazuh-agent";
-    if (p.install === "deb") return "# Step 1.1 - Download and install the agent (apt resolves dependencies)\n" +
-      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " apt-get install -y ./" + p.file + "\n" +
-      "# Step 1.2 - Enable and start the agent service\n" +
-      "sudo systemctl enable --now wazuh-agent";
+      "sudo systemctl enable --now wazuh-agent\n" +
+      linuxVerify(true, false);
+    if (p.install === "deb") return "# Step 1.1 - Download the agent\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " || { echo 'Download failed'; exit 1; }\n" +
+      "# Step 1.2 - Install (apt resolves dependencies)\n" +
+      "sudo" + env + " apt-get install -y ./" + p.file + "\n" +
+      "# Step 1.3 - Enable and start the agent service\n" +
+      "sudo systemctl enable --now wazuh-agent\n" +
+      linuxVerify(true, false);
     if (p.install === "pkg") return "# Step 1.1 - Download and install the agent\n" +
       "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " installer -pkg " + p.file + " -target /";
     return "";
@@ -624,15 +671,16 @@ function buildCommand() {
               " WAZUH_MANAGER_PORT='" + port + "'" +
               " WAZUH_PROTOCOL='" + proto + "'" +
               " WAZUH_REGISTRATION_PORT='" + enr + "'";
-    if (name) env += " WAZUH_AGENT_NAME='" + name + "'";
-    if (groups.length) env += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
+    if (name) env += " WAZUH_AGENT_NAME=" + shQuote(name);
+    env += " WAZUH_AGENT_GROUP=" + shQuote(pickGroup(groups));
     var lsHost = getLsHost(ip);
     var linuxMbPatch = linuxOutputPatch(lsHost);
-    return "# Step 1.1 - Download and install the combined agent (Wazuh + Metricbeat)\n" +
-      "curl -sk -o " + p.file + " '" + url + "' && sudo" + env + " apt-get install -y ./" + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
+    return "# Step 1.1 - Download the combined agent (Wazuh + Metricbeat)\n" +
+      "curl -sk -o " + p.file + " '" + url + "' || { echo 'Download failed'; exit 1; }\n" +
+      "# Step 1.2 - Install (apt resolves dependencies) and enable the agent\n" +
+      "sudo" + env + " apt-get install -y ./" + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
       linuxMbPatch +
-      "# Step 1.5 - Show service status\n" +
-      "systemctl status wazuh-agent unishield-metric-agent";
+      linuxVerify(true, true);
   }
 
   // ---- Combined Linux rpm (Wazuh agent + Metricbeat in one package) ----
@@ -644,15 +692,16 @@ function buildCommand() {
               " WAZUH_MANAGER_PORT='" + rport + "'" +
               " WAZUH_PROTOCOL='" + rproto + "'" +
               " WAZUH_REGISTRATION_PORT='" + renr + "'";
-    if (name) renv += " WAZUH_AGENT_NAME='" + name + "'";
-    if (groups.length) renv += " WAZUH_AGENT_GROUP='" + groups.join(",") + "'";
+    if (name) renv += " WAZUH_AGENT_NAME=" + shQuote(name);
+    renv += " WAZUH_AGENT_GROUP=" + shQuote(pickGroup(groups));
     var rlsHost = getLsHost(ip);
     var rpmMbPatch = linuxOutputPatch(rlsHost);
-    return "# Step 1.1 - Download and install the combined agent (Wazuh + Metricbeat)\n" +
-      "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + renv + " dnf install -y ./" + p.file + " && sudo systemctl enable --now wazuh-agent\n" +
+    return "# Step 1.1 - Download the combined agent (Wazuh + Metricbeat)\n" +
+      "curl" + curlFlag + " -o " + p.file + " " + url + " || { echo 'Download failed'; exit 1; }\n" +
+      rpmInstall(p, renv) + "\n" +
+      "sudo systemctl enable --now wazuh-agent\n" +
       rpmMbPatch +
-      "# Step 1.5 - Show service status\n" +
-      "systemctl status wazuh-agent unishield-metric-agent";
+      linuxVerify(true, true);
   }
 
   var enroll = document.getElementById("enrollPort").value.trim() || "1515";
@@ -709,7 +758,7 @@ function buildCommand() {
       "$env:WAZUH_PROTOCOL = '" + proto2 + "'\n" +
       "$env:WAZUH_REGISTRATION_PORT = '" + enroll + "'\n" +
       (agentName ? "$env:WAZUH_AGENT_NAME = '" + agentName.replace(/'/g, "''") + "'\n" : "") +
-      (grpList.length ? "$env:WAZUH_AGENT_GROUP = '" + grpList.join(",") + "'\n" : "") +
+      (grpList.length ? "$env:WAZUH_AGENT_GROUP = '" + pickGroup(grpList) + "'\n" : "") +
       "Start-Process -FilePath .\\" + p.file + " -ArgumentList '/S', '/MANAGER=" + ip + "', '/PORT=" + port + "', '/PROTOCOL=" + proto2 + "', '/ENROLL=" + enroll + "'" +
         (hasMb ? ", '/LSHOST=" + qArg(lsHost) + "'" : "") + " -Wait -PassThru\n" +
       "if ($proc.ExitCode -ne 0) { Write-Host ('Agent installer failed (exit ' + $proc.ExitCode + ')'); exit 1 }\n" +
@@ -734,18 +783,24 @@ function buildCommand() {
   if (p.install === "metricbeat-linux") {
     var linuxPatch = linuxOutputPatch(lsHost);
     if (/\.deb$/.test(p.file)) {
-      return "# Step 1.1 - Download and install the Metricbeat agent (apt resolves dependencies)\n" +
-        "curl -sk -o " + p.file + " '" + url + "' && sudo apt-get install -y ./" + p.file + "\n" +
+      return "# Step 1.1 - Download the Metricbeat agent\n" +
+        "curl -sk -o " + p.file + " '" + url + "' || { echo 'Download failed'; exit 1; }\n" +
+        "# Step 1.2 - Install (apt resolves dependencies)\n" +
+        "sudo apt-get install -y ./" + p.file + "\n" +
         linuxPatch +
-        "# Step 1.5 - Show service status\n" +
-        "systemctl status unishield-metric-agent";
+        linuxVerify(false, true);
     }
     if (/\.rpm$/.test(p.file)) {
-      return "# Step 1.1 - Download and install the Metricbeat agent\n" +
-        "curl -sk -o " + p.file + " '" + url + "' && sudo dnf install -y ./" + p.file + "\n" +
+      return "# Step 1.1 - Download the Metricbeat agent\n" +
+        "curl -sk -o " + p.file + " '" + url + "' || { echo 'Download failed'; exit 1; }\n" +
+        "# Step 1.2 - Install with the system package manager (dnf / zypper / yum)\n" +
+        "if command -v dnf >/dev/null 2>&1; then sudo dnf install -y ./" + p.file + "\n" +
+        "elif command -v zypper >/dev/null 2>&1; then sudo zypper -n --no-gpg-checks install ./" + p.file + " || sudo rpm -i ./" + p.file + "\n" +
+        "elif command -v yum >/dev/null 2>&1; then sudo yum install -y ./" + p.file + "\n" +
+        "else sudo rpm -i ./" + p.file + "\n" +
+        "fi\n" +
         linuxPatch +
-        "# Step 1.5 - Show service status\n" +
-        "systemctl status unishield-metric-agent";
+        linuxVerify(false, true);
     }
     // Never fall through to the PowerShell generator for a Linux package.
     return "# ERROR: unsupported Metricbeat package '" + p.file + "' (expected .deb or .rpm)";
