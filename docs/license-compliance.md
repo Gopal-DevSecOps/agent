@@ -75,7 +75,8 @@ Applies to UniShield360 Linux packages:
 ### Portal
 
 - `unishield360/licenses.html` — public license/notice page (components, source links,
-  written offer, modifications); linked from the deploy page footer.
+  written offer, modifications); served directly at `/licenses.html` (footer link removed
+  from the deploy UI on request).
 - `metricbeat-8104` / `combined-8104` removed from `deploy-agent.html`
   (`PACKAGE_TYPES`, `MATRIX`, `<option>`), `server.js` `INSTALL_PKGS`, and
   `install.sh.template`.

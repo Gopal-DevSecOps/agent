@@ -360,7 +360,7 @@ Then check the indexer for `host.name` / `agent.name` == the test agent name.
 - `build-combined-deb.js`: control normalized to `Package: unishield-agent-combined`, `Version: 4.14.7+7.10.2-1`, `Conflicts/Replaces` legacy names; license docs injected under `/usr/share/licenses/unishield-agent-combined/` + `/usr/share/doc/unishield-agent-combined/copyright`; postinst enables/starts **both** services; self-verify fails on missing license docs.
 - `build-rpm.sh`: `License: GPLv2+ and ASL 2.0`; `%license` files under `/usr/share/licenses/unishield-agent-combined/` (installed even with dnf `tsflags=nodocs`).
 - Standalone metric 7.10.2 DEB/RPM repacked with Apache-2.0/NOTICE docs (`repack-metric-deb.sh`, `repack-metric-rpm.sh`).
-- Portal: 8.10.4 (`combined-8104`, `metricbeat-8104`) removed from UI matrix, `server.js INSTALL_PKGS`, `install.sh.template`; direct download URL returns 404; `licenses.html` + footer link added.
+- Portal: 8.10.4 (`combined-8104`, `metricbeat-8104`) removed from UI matrix, `server.js INSTALL_PKGS`, `install.sh.template`; direct download URL returns 404; `licenses.html` available at `/licenses.html` (deploy-page footer link later removed on request).
 
 **Fresh container tests (new artifacts built in temp `u360-out`)**
 - Ubuntu 24.04 amd64 DEB (`u360-out/..._amd64.deb`): install via `apt-get install -y /root/pkg.deb`; services `unishield-agent` + `unishield-metric-agent` both **active/enabled**; legacy `wazuh-agent` not found; agent `096 u360-lic-u24b` enrolled + connected; Logstash established; `/usr/share/licenses/unishield-agent-combined/` contains 6 files + `/usr/share/doc/unishield-agent-combined/copyright`.
