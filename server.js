@@ -213,7 +213,11 @@ function renderInstallTemplate(req, pathname, templatePath, scriptName, quoteFn,
   } catch (e) {
     return { error: "Install template missing", status: 500 };
   }
-  const body = tpl.replace(/__([A-Z_]+)__/g, (m, k) => (k in map ? map[k] : m));
+  let body = tpl.replace(/__([A-Z_]+)__/g, (m, k) => (k in map ? map[k] : m));
+  if (scriptName.endsWith(".sh")) {
+    // CRLF in a checkout/portal copy breaks bash (`set: pipefail: invalid option name`).
+    body = body.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  }
   return { body: body };
 }
 

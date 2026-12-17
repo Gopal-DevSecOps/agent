@@ -1,0 +1,3 @@
+# Shell scripts/templates must stay LF; the portal serves install.sh verbatim.
+*.sh text eol=lf
+unishield360/install.sh.template text eol=lf

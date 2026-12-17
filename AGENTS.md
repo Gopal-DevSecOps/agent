@@ -32,7 +32,9 @@ the full script:
 `curl -k -o u360-install.sh 'https://<host>:3096/install.sh?manager=...&pkg=...&fim=...' && sudo bash u360-install.sh`
 `server.js` serves `GET /install.sh` (also `<prefix>/install.sh`), validates the
 query params, substitutes them into `unishield360/install.sh.template` and
-returns the script (`text/x-shellscript`, `no-store`). The template auto-detects
+returns the script (`text/x-shellscript`, `no-store`). `renderInstallTemplate()` normalizes
+shell output to LF (CRLF checkouts caused `set: pipefail: invalid option name`, #45); `.gitattributes`
+keeps `*.sh` and `install.sh.template` LF. The template auto-detects
 arch (`uname -m`) + package manager (apt/dnf/zypper/yum), picks the package from
 the same matrix as the page, downloads/installs it, writes the Metricbeat
 Logstash config, applies FIM dirs and verifies. A **Download install.sh** button

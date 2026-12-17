@@ -411,6 +411,21 @@ Then check the indexer for `host.name` / `agent.name` == the test agent name.
 
 ---
 
+### 2.13 `/install.sh` CRLF regression (PASS local, 2026-12-17)
+
+**Symptom:** EC2 `curl -k -o u360-install.sh 'http://100.85.62.62:3096/install.sh?...' && sudo bash u360-install.sh`
+failed at line 3 with `: invalid option name 3: set: pipefail`. Live portal returned CRLF
+(`\r\n`) even though the git index template is LF; `server.js` served the template verbatim.
+
+**Fix:** `renderInstallTemplate()` strips a leading BOM and converts `\r\n`/`\r` to `\n` for
+`.sh` output (`/install.sh`); `.gitattributes` pins `*.sh` and `install.sh.template` to LF.
+
+**Local verification:** fetched `/install.sh?manager=...&pkg=combined-7102&fim=%2Froot` from the
+local portal server — response has no `\r`, `bash -n` exits 0, and package/route validation
+(7102 = 200, 8104 = 400) still passes. Live portal redeploy + EC2 retry pending.
+
+---
+
 ## 3. Data verification per agent (agent + Metricbeat data flows)
 
 All PASS agents delivered **both** pipelines: security events (Wazuh agent →
@@ -489,6 +504,7 @@ Full commands/results: [`docs/2026-12-15-full-matrix-test-report.md`](./docs/202
 | 2026-12-17 | LIC-ARM | Rocky 9 ARM64 RPM (new license/rebrand combined) | `u360-arm-r9-comb` | ✅ PASS | QEMU arm64; agent 100 connected, both services active+enabled, Logstash OK, `License=GPLv2+ and ASL 2.0`, `%license` docs |
 | 2026-12-17 | LIC-ARM | Ubuntu 24.04 ARM64 agent-only DEB (official Wazuh) | `u360-arm-u24-agent` | ✅ PASS | QEMU arm64; agent 099 connected; upstream unit first start hit 45s timeout, restart active+enabled |
 | 2026-12-17 | LIC-ARM | Rocky 9 ARM64 agent-only RPM (official Wazuh) | `u360-arm-r9-agent` | ✅ PASS | QEMU arm64; agent 102 connected; `wazuh-agent` active+enabled |
+| 2026-12-17 | REG | Portal `/install.sh` CRLF regression (local server) | n/a | ✅ PASS | response LF-only, `bash -n` exit 0; fixed #45 (`set: pipefail` from CRLF); portal redeploy pending |
 
 ---
 
