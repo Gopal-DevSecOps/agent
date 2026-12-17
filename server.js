@@ -138,6 +138,80 @@ function sendError(res, code, msg) {
   res.end(msg);
 }
 
+// ---- Dynamic one-shot installer: GET /install.sh?manager=...&pkg=...&fim=... ----
+const INSTALL_TEMPLATE = path.join(ROOT, "install.sh.template");
+const INSTALL_PKGS = ["agent", "metricbeat-7102", "metricbeat-8104", "combined-7102", "combined-8104"];
+
+function shSingleQuote(v) {
+  return "'" + String(v).replace(/'/g, "'\\''") + "'";
+}
+
+function buildInstallScript(req, pathname) {
+  const q = new URL(req.url, "http://localhost").searchParams;
+  const bad = (msg) => ({ error: msg, status: 400 });
+  const pick = (name, def, re, maxLen) => {
+    let v = (q.get(name) || "").trim();
+    if (!v) return def;
+    if ((maxLen && v.length > maxLen) || (re && !re.test(v))) return undefined;
+    return v;
+  };
+
+  const manager = pick("manager", "100.110.74.122", /^[A-Za-z0-9._:-]{1,255}$/, 255);
+  if (manager === undefined) return bad("Invalid manager");
+  const mport = pick("mport", "1514", /^\d{1,5}$/, 5);
+  if (mport === undefined) return bad("Invalid mport");
+  const proto = pick("proto", "tcp", /^(tcp|udp)$/, 3);
+  if (proto === undefined) return bad("Invalid proto");
+  const eport = pick("eport", "1515", /^\d{1,5}$/, 5);
+  if (eport === undefined) return bad("Invalid eport");
+  const name = pick("name", "", /^[A-Za-z0-9 ._-]{0,255}$/, 255);
+  if (name === undefined) return bad("Invalid name");
+  const group = pick("group", "default", /^[A-Za-z0-9._-]{1,64}$/, 64);
+  if (group === undefined) return bad("Invalid group");
+  const ls = pick("ls", manager + ":5044", /^[A-Za-z0-9._:\[\]-]{1,255}$/, 255);
+  if (ls === undefined) return bad("Invalid ls");
+  const pkg = pick("pkg", "combined-7102", null, 32);
+  if (INSTALL_PKGS.indexOf(pkg) === -1) return bad("Invalid pkg");
+
+  const fimRaw = (q.get("fim") || "").trim();
+  const fimDirs = [];
+  if (fimRaw) {
+    for (const part of fimRaw.split(",")) {
+      const d = part.trim();
+      if (!d) continue;
+      if (d.length > 512 || !/^[A-Za-z0-9 ._\/\\:-]+$/.test(d)) return bad("Invalid fim directory: " + d);
+      fimDirs.push(d);
+    }
+  }
+
+  const scheme = req.socket && req.socket.encrypted ? "https" : "http";
+  const host = req.headers.host || "localhost";
+  const prefix = pathname.slice(0, pathname.length - "install.sh".length);
+  const downloadsBase = scheme + "://" + host + prefix + "downloads";
+
+  const map = {
+    MANAGER: shSingleQuote(manager),
+    MPORT: shSingleQuote(mport),
+    PROTO: shSingleQuote(proto),
+    EPORT: shSingleQuote(eport),
+    AGENT_NAME: shSingleQuote(name),
+    GROUP: shSingleQuote(group),
+    LS_HOST: ls,
+    PKG: shSingleQuote(pkg),
+    DOWNLOADS_BASE: shSingleQuote(downloadsBase),
+    FIM_DIRS: fimDirs.map(shSingleQuote).join(" ")
+  };
+
+  let tpl;
+  try {
+    tpl = fs.readFileSync(INSTALL_TEMPLATE, "utf8");
+  } catch (e) {
+    return { error: "Install template missing", status: 500 };
+  }
+  const body = tpl.replace(/__([A-Z_]+)__/g, (m, k) => (k in map ? map[k] : m));
+  return { body: body };
+}
+
 function serveFile(req, res, filePath) {
   let stat;
   try {
@@ -191,6 +265,24 @@ function handleRequest(req, res) {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     const mk = builder && builder.getMakensis ? builder.getMakensis() : null;
     return res.end(JSON.stringify({ ok: true, ts: Date.now(), makensis: mk, builderInProcess: !!builder }));
+  }
+
+  // Dynamic one-shot Linux installer (one-liner on the deploy page):
+  //   curl -k -o u360-install.sh 'https://<host>:3096/install.sh?manager=...' && sudo bash u360-install.sh
+  if (pathname.endsWith("/install.sh")) {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      return sendError(res, 405, "Method not allowed");
+    }
+    const r = buildInstallScript(req, pathname);
+    if (r.error) return sendError(res, r.status || 400, r.error);
+    res.writeHead(200, {
+      "Content-Type": "text/x-shellscript; charset=utf-8",
+      "Content-Disposition": 'inline; filename="u360-install.sh"',
+      "Cache-Control": "no-store",
+      "Content-Length": Buffer.byteLength(r.body)
+    });
+    if (req.method === "HEAD") return res.end();
+    return res.end(r.body);
   }
 
   // Match "/api/build-exe" even when the page is served from a sub-folder

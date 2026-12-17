@@ -26,6 +26,30 @@ This repo is a **one-click agent deploy portal**.
 **Success = copy-paste the script on a clean host → agent reports to the manager
 AND metrics land in Logstash/OpenSearch. Nothing else manual.**
 
+### Linux one-liner install (dynamic `/install.sh`)
+For Linux platforms (rpm/deb) the page shows only a one-line command instead of
+the full script:
+`curl -k -o u360-install.sh 'https://<host>:3096/install.sh?manager=...&pkg=...&fim=...' && sudo bash u360-install.sh`
+`server.js` serves `GET /install.sh` (also `<prefix>/install.sh`), validates the
+query params, substitutes them into `unishield360/install.sh.template` and
+returns the script (`text/x-shellscript`, `no-store`). The template auto-detects
+arch (`uname -m`) + package manager (apt/dnf/zypper/yum), picks the package from
+the same matrix as the page, downloads/installs it, writes the Metricbeat
+Logstash config, applies FIM dirs and verifies. A **Download install.sh** button
+gives the same script as a file (client-side blob built from `buildCommand()`).
+Windows/macOS still show the full PowerShell/bash script.
+
+### File Integrity Monitoring (FIM) form input
+The deploy page has an optional **FIM** step (multiple directories, added one by
+one). For every directory the generated script inserts
+`<directories realtime="yes">PATH</directories>` before `</syscheck>` in
+`ossec.conf` (Linux: `/var/ossec/etc/ossec.conf`, Windows:
+`C:\Program Files (x86)\ossec-agent\ossec.conf`), restarts the Wazuh service,
+and leaves the default `/etc,/usr/bin,/usr/sbin` line untouched. Insertion is
+idempotent (`grep -Fq` / `.Contains` guard) and paths are validated
+(`fimCleanDir`: only `A-Za-z0-9 . _ - / \ :`). Hidden for Metricbeat-only
+packages (no `ossec.conf`).
+
 `packaging/` builds the combined RPM/DEB. `unishield360/downloads/` holds the
 installers (git-ignored, hosted separately).
 
@@ -82,6 +106,14 @@ Also required in the spec:
 - `Requires: /usr/bin/ps` (the `wazuh-control` script needs `ps`; a file dep is
   satisfied by both RHEL `procps-ng` and SUSE `procps`, unlike `Requires: procps-ng`).
 - `/var/lib/metricbeat` must be shipped (unit uses it as `--path.data`).
+- **Agent unit is rebranded**: both builders ship `packaging/agent/unishield-agent.service`
+  at `/usr/lib/systemd/system/unishield-agent.service` (same `wazuh-control` ExecStart).
+  Stock `wazuh-agent.service`, `init.d/wazuh-agent` and the internal
+  `packages_files/.../templates/wazuh-agent.service` are removed/renamed; inherited
+  scriptlets and deb maintainer scripts get `wazuh-agent` service refs rewritten to
+  `unishield-agent`, and the post scriptlet stops/disables a legacy `wazuh-agent`
+  unit before enabling `unishield-agent`. Deploy page + `install.sh.template` detect
+  the unit at runtime (`$AGENT_SVC`) so old/official packages still work.
 
 ### Gotcha: Python `%` formatting
 When generating `%attr(...)` in the embedded Python, escape the literal percent:
@@ -201,6 +233,8 @@ dnf install -y ./unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm
 | 12 | Medium | `build-combined-deb.js` fails with `zstd … No space left on device` | Node 22.14 has no `zlib.zstd*`; the first fallback piped 30–60 MB through a Windows stdout pipe | zstd CLI fallback, file-to-file (`zstd -d in -o out`) |
 | 13 | ℹ️ | `Duplicate agent name: …` → enrollment rejected | a previous test enrolled the same name | use a unique `WAZUH_AGENT_NAME`/hostname per test, or delete the old agent on the manager |
 | 14 | High | deploy page: Windows "Combined" installed only the agent; MSI 32/64 identical; config patch could delete the `metricbeat` service | matrix pointed combined at an agent-only `.exe`, no 32-bit build exists, and `psOutputPatch` used a broad recursive search + deleted the service first | combined = agent `.exe` + matching metricbeat `.exe`; single "Windows 64-bit" platform; bounded config paths; service re-created only when the exe is beside the config — see `docs/deploy-agent-script-fixes.md` |
+| 15 | Medium | `systemctl start wazuh-agent` shown to operators/customers (Wazuh branding in the unit name) | package shipped upstream `wazuh-agent.service`; deploy page/templates hardcoded it | rebranded to `unishield-agent.service` (RPM+DEB builders, scriptlet rewrite, legacy unit migration), runtime detection `$AGENT_SVC` in deploy page + `install.sh.template` |
+| 16 | High | `/install.sh` one-liner fails on every host: `ERROR: unsupported package '<pkg>' for arch '<arch>' on this platform` | package picker used `case "$PKG|$ARCH" in` with unquoted patterns like `combined-7102|x86_64)` — bash treats `|` as alternation, so the literal string never matches | quote every pattern in both branches in `unishield360/install.sh.template`; live-verified Rocky 9 + Ubuntu 24.04 (TESTING.md §2.10) |
 
 ### Notes that prevent false alarms
 - **Old-glibc distros are fixed** (issue #33, resolved). The combined DEB must be
@@ -230,7 +264,9 @@ dnf install -y ./unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm
 
 ```bash
 # services
-systemctl is-active wazuh-agent unishield-metric-agent      # active / active
+systemctl is-active unishield-agent unishield-metric-agent   # active / active
+systemctl status wazuh-agent 2>&1 | grep -q 'could not be found' || true  # legacy unit must NOT exist
+systemctl is-enabled unishield-agent                          # enabled
 
 # enrollment + connection
 wc -l /var/ossec/etc/client.keys                            # 1
@@ -261,7 +297,8 @@ If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
    — for arm64 also pass `--mb-archdeb metricbeat-oss-7.10.2-arm64.deb` and
    `--agent wazuh-agent_4.14.7-1_arm64.deb` (see §2 cross-arch; `docs/packaging-fixes.md` §4).
    The self-verify must print
-   `output: logstash | creds: none` and `postinst enables wazuh-agent: yes`.
+   `output: logstash | creds: none`, `agent service unit: usr/lib/systemd/system/unishield-agent.service`
+   (`legacy unit files: none`) and `postinst enables unishield-agent: yes`.
 3. Install on a **fresh** systemd container (not one that already had an
    agent) and run §5 — for both RPM (Rocky) and DEB (Ubuntu) when both changed.
 4. Upload the new `.rpm`/`.deb` to the portal host `unishield360/downloads/`.
@@ -284,4 +321,7 @@ If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
 - Master issue register: [`ISSUES.md`](./ISSUES.md); detailed reports: [`docs/`](./docs/).
 - Metricbeat reports to **Logstash only**; never emit an `output.elasticsearch`
   block from the deploy page.
+- Agent service name is `unishield-agent` (never hardcode `wazuh-agent` in generated
+  commands — use the `$AGENT_SVC` runtime detection from `linuxAgentSvcDetect()` /
+  the template snippet so official aarch64 agent-only packages still work).
 - Always validate with the §5 checklist before declaring success.

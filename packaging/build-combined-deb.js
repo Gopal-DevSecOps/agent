@@ -223,10 +223,69 @@ function rebuildRecord(rec, newData) {
   const pad = (512 - (newData.length % 512)) % 512;
   return Buffer.concat([rec.bytes.slice(0, rec.extLen), hdr, newData, Buffer.alloc(pad)]);
 }
+// Rebuild a record with new contents AND update `size`, so a later dataOf()
+// on the same in-memory record does not read a stale header length and
+// truncate the text (e.g. a record patched twice: rebrand + postinst block).
+function withData(rec, newData) {
+  return Object.assign({}, rec, { bytes: rebuildRecord(rec, newData), size: newData.length });
+}
 function elfMachine(buf) {
   if (buf.length < 20 || buf[0] !== 0x7f || buf[1] !== 0x45) return 'not-ELF';
   const machine = buf.readUInt16LE(18);
   return ({ 0x3e: 'x86_64', 0xb7: 'aarch64' })[machine] || ('0x' + machine.toString(16));
+}
+
+/* ---------------- systemd unit rebrand: wazuh-agent -> unishield-agent ---------------- */
+// Upstream units/init scripts dropped from the package. A leftover SysV init
+// script would make systemd's sysv-generator recreate wazuh-agent.service.
+const LEGACY_AGENT_UNIT_PATHS = new Set([
+  'etc/systemd/system/wazuh-agent.service',
+  'usr/lib/systemd/system/wazuh-agent.service',
+  'etc/init.d/wazuh-agent',
+  'etc/rc.d/init.d/wazuh-agent'
+]);
+const AGENT_UNIT_NAME = 'usr/lib/systemd/system/unishield-agent.service';
+
+function octalField(n, len) {
+  return n.toString(8).padStart(len - 1, '0') + '\0';
+}
+// Build a fresh ustar record (regular file, root:root) for the injected unit,
+// which does not come from any source archive.
+function makeTarRecord(name, data, mode) {
+  if (Buffer.byteLength(name, 'utf8') >= 100) throw new Error('tar name too long: ' + name);
+  const hdr = Buffer.alloc(512);
+  hdr.write(name, 0, 100, 'ascii');
+  hdr.write(octalField(mode || 0o644, 8), 100, 'ascii');
+  hdr.write(octalField(0, 8), 108, 'ascii');
+  hdr.write(octalField(0, 8), 116, 'ascii');
+  hdr.write(octalField(data.length, 12), 124, 'ascii');
+  hdr.write(octalField(Math.floor(Date.now() / 1000), 12), 136, 'ascii');
+  hdr.fill(0x20, 148, 156);
+  hdr[156] = 0x30; // '0' = regular file
+  hdr.write('ustar\0', 257, 'ascii');
+  hdr.write('00', 263, 'ascii');
+  hdr.write('root', 265, 'ascii');
+  hdr.write('root', 297, 'ascii');
+  hdr.write(octalField(0, 8), 329, 'ascii');
+  hdr.write(octalField(0, 8), 337, 'ascii');
+  let sum = 0;
+  for (let i = 0; i < 512; i++) sum += hdr[i];
+  hdr.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 'ascii');
+  const pad = (512 - (data.length % 512)) % 512;
+  return { name, bytes: Buffer.concat([hdr, data, Buffer.alloc(pad)]), extLen: 0, hdr, size: data.length, type: '0' };
+}
+// Rebrand `wazuh-agent` systemd service references in a control script
+// (postinst/preinst/prerm/postrm). Paths such as /var/ossec/bin/wazuh-agentd,
+// /etc/init.d/wazuh-agent and the wazuh.restart marker are left untouched.
+function rebrandAgentService(text) {
+  return text.split('\n').map((ln) => {
+    if (ln.includes('wazuh-agent.service') || /\bsystemctl\b/.test(ln) || /\bservice\s/.test(ln)) {
+      return ln
+        .replace(/\bwazuh-agent\.service\b/g, 'unishield-agent.service')
+        .replace(/\bwazuh-agent\b/g, 'unishield-agent');
+    }
+    return ln;
+  }).join('\n');
 }
 
 /* ---------------- main ---------------- */
@@ -235,7 +294,39 @@ function elfMachine(buf) {
   const agentAr = arParse(fs.readFileSync(AGENT));
   const agentDataName = findDataMember(agentAr);
   const agentData = await decompressMember(agentDataName, agentAr[agentDataName]);
-  const agentRecs = splitTar(agentData);
+  const parsedAgentRecs = splitTar(agentData);
+
+  // 1b) Rebrand the agent systemd unit: wazuh-agent.service -> unishield-agent.service.
+  //     - drop the stock unit files + SysV init script
+  //     - rename Wazuh's internal installer template(s) under packages_files
+  //     - rebuild scripts under packages_files that reference the old unit name
+  //     - inject packaging/agent/unishield-agent.service at /usr/lib/systemd/system/
+  const agentUnitTpl = path.join(__dirname, 'agent', 'unishield-agent.service');
+  if (!fs.existsSync(agentUnitTpl)) throw new Error('missing unit template: ' + agentUnitTpl);
+  const agentRecs = [];
+  let rebrandedTpl = 0;
+  let rebrandedScripts = 0;
+  for (const r of parsedAgentRecs) {
+    if (LEGACY_AGENT_UNIT_PATHS.has(r.name)) continue;
+    if (r.name === AGENT_UNIT_NAME) continue;
+    if (/^var\/ossec\/packages_files\/.*\/wazuh-agent\.service$/.test(r.name)) {
+      const tplTxt = dataOf(r).toString('utf8').replace(/^Description=.*$/m, 'Description=UniShield360 Agent');
+      agentRecs.push(makeTarRecord(r.name.replace(/wazuh-agent\.service$/, 'unishield-agent.service'), Buffer.from(tplTxt, 'utf8')));
+      rebrandedTpl++;
+      continue;
+    }
+    if (/^var\/ossec\/packages_files\/.+\.(sh|py)$/.test(r.name) && r.size > 0 && r.size < 4 * 1024 * 1024) {
+      const txt = dataOf(r).toString('utf8');
+      if (txt.includes('wazuh-agent.service')) {
+        const patched = txt.replace(/wazuh-agent\.service/g, 'unishield-agent.service');
+        agentRecs.push(withData(r, Buffer.from(patched, 'utf8')));
+        rebrandedScripts++;
+        continue;
+      }
+    }
+    agentRecs.push(r);
+  }
+  agentRecs.push(makeTarRecord(AGENT_UNIT_NAME, fs.readFileSync(agentUnitTpl), 0o644));
 
   // 2) Metricbeat base data records
   const mbAr = arParse(fs.readFileSync(MB_BASE));
@@ -304,21 +395,40 @@ function elfMachine(buf) {
   controlTxt = controlTxt.replace(/^Architecture:.*$/m, 'Architecture: ' + ARCH);
   const newCtlRec = rebuildRecord(ctlRec, Buffer.from(controlTxt, 'utf8'));
 
+  // 5a) Rebrand the agent service name in all maintainer scripts
+  //     (wazuh-agent -> unishield-agent).
+  const MAINTAINER_SCRIPTS = new Set(['postinst', 'preinst', 'prerm', 'postrm']);
+  for (let i = 0; i < ctlRecs.length; i++) {
+    const r = ctlRecs[i];
+    if (r === ctlRec || !MAINTAINER_SCRIPTS.has(r.name)) continue;
+    const txt = dataOf(r).toString('utf8');
+    const patched = rebrandAgentService(txt);
+    if (patched !== txt) {
+      ctlRecs[i] = withData(r, Buffer.from(patched, 'utf8'));
+    }
+  }
+
   // 5b) postinst: the upstream Wazuh postinst only RESTARTS the agent on an
   //     upgrade and never enables it on a fresh install, so after
-  //     `apt-get install ./pkg.deb` the wazuh-agent unit was left
-  //     "disabled/inactive". Insert an enable+start block BEFORE the script's
-  //     final `exit 0` (appending after it makes the block unreachable).
+  //     `apt-get install ./pkg.deb` the unit was left "disabled/inactive".
+  //     Insert an enable+start block BEFORE the script's final `exit 0`
+  //     (appending after it makes the block unreachable).
   const piIdx = ctlRecs.findIndex((r) => r.name === 'postinst');
   let postinstPatched = false;
   if (piIdx !== -1) {
     let pi = dataOf(ctlRecs[piIdx]).toString('utf8');
-    if (!/systemctl enable wazuh-agent/.test(pi)) {
-      const block = '\n# --- Unishield 360: enable + start the Wazuh agent on a fresh install ---\n' +
+    if (!/systemctl enable unishield-agent/.test(pi)) {
+      const block = '\n# --- Unishield 360: enable + start the UniShield agent on a fresh install ---\n' +
         'if [ "$1" = "configure" ]; then\n' +
         '    systemctl daemon-reload >/dev/null 2>&1 || true\n' +
-        '    systemctl enable wazuh-agent >/dev/null 2>&1 || true\n' +
-        '    systemctl start wazuh-agent >/dev/null 2>&1 || true\n' +
+        '    # migrate from a legacy wazuh-agent unit (older combined package)\n' +
+        '    if [ -f /etc/systemd/system/multi-user.target.wants/wazuh-agent.service ]; then\n' +
+        '        systemctl disable wazuh-agent >/dev/null 2>&1 || true\n' +
+        '        rm -f /etc/systemd/system/multi-user.target.wants/wazuh-agent.service\n' +
+        '    fi\n' +
+        '    systemctl stop wazuh-agent >/dev/null 2>&1 || true\n' +
+        '    systemctl enable unishield-agent >/dev/null 2>&1 || true\n' +
+        '    systemctl start unishield-agent >/dev/null 2>&1 || true\n' +
         'fi\n';
       const lastExit = pi.search(/\nexit 0\s*$/);
       if (lastExit !== -1) {
@@ -326,11 +436,11 @@ function elfMachine(buf) {
       } else {
         pi += block;
       }
-      ctlRecs[piIdx] = Object.assign({}, ctlRecs[piIdx], { bytes: rebuildRecord(ctlRecs[piIdx], Buffer.from(pi, 'utf8')) });
+      ctlRecs[piIdx] = withData(ctlRecs[piIdx], Buffer.from(pi, 'utf8'));
       postinstPatched = true;
     }
   } else {
-    console.warn('WARN: no postinst in control archive - wazuh-agent will not auto-enable');
+    console.warn('WARN: no postinst in control archive - unishield-agent will not auto-enable');
   }
 
   const controlData = Buffer.concat([
@@ -359,14 +469,18 @@ function elfMachine(buf) {
   const mbYml = chkData.find((r) => r.name === 'etc/metricbeat/metricbeat.yml');
   const mbYmlTxt = mbYml ? dataOf(mbYml).toString('utf8') : '';
   const chkPost = chkCtl.find((r) => r.name === 'postinst');
+  const chkAgentUnit = chkData.find((r) => r.name === AGENT_UNIT_NAME);
+  const legacyUnits = chkData.filter((r) => LEGACY_AGENT_UNIT_PATHS.has(r.name)).map((r) => r.name);
+  const chkPostTxt = chkPost ? dataOf(chkPost).toString('utf8') : '';
   console.log('OUT:', OUT, 'size=' + deb.length);
   console.log('control Architecture:', (dataOf(ctl).toString('utf8').match(/^Architecture:.*$/m) || ['?'])[0]);
   console.log('data entries:', chkData.length, '(agent ' + agentRecs.length + ' + mb ' + mbRecs.length + ')');
   console.log('agent binary:', ossec ? ossec.name + ' (' + elfMachine(dataOf(ossec)) + ')' : 'MISSING');
   console.log('metricbeat binary:', mbBin ? mbBin.name + ' (' + elfMachine(dataOf(mbBin)) + ', ' + mbBin.size + ' bytes)' : 'MISSING');
+  console.log('agent service unit:', chkAgentUnit ? chkAgentUnit.name : 'MISSING(!)', '| legacy unit files:', legacyUnits.length ? legacyUnits.join(',') : 'none', '| rebranded template:', rebrandedTpl, '| scripts:', rebrandedScripts);
   console.log('metric service unit:', !!unit);
   console.log('metricbeat.yml injected:', ymlInjected, '| output:', /output\.logstash/.test(mbYmlTxt) ? 'logstash' : (/output\.elasticsearch/.test(mbYmlTxt) ? 'ELASTICSEARCH(!)' : '?'), '| creds:', /password:/.test(mbYmlTxt) ? 'HARDCODED(!)' : 'none');
-  console.log('postinst enables wazuh-agent:', postinstPatched || (chkPost && /systemctl enable wazuh-agent/.test(dataOf(chkPost).toString('utf8'))) ? 'yes' : 'NO(!)');
+  console.log('postinst enables unishield-agent:', postinstPatched || /systemctl enable unishield-agent/.test(chkPostTxt) ? 'yes' : 'NO(!)');
 })().catch((e) => {
   console.error('ERROR:', e.message);
   process.exit(1);
