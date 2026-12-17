@@ -11,9 +11,9 @@
 | # | OS container | Arch | Package | Status | Date | Notes |
 |---|--------------|------|---------|--------|------|-------|
 | 1 | Rocky Linux 9 | AMD64 (x86_64) | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-11 | See §2.1 |
-| 2 | Rocky Linux 9 | ARM64 (aarch64) | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-15 | Re-verified under QEMU — agent 064 connected, all daemons up (after reload settled), Logstash established |
+| 2 | Rocky Linux 9 | ARM64 (aarch64) | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-17 | Re-verified new license/rebrand build under QEMU — agent `100 u360-arm-r9-comb` connected, both services active/enabled, Logstash established, `%license` docs present. Earlier 2026-12-15: agent 064 |
 | 3 | Ubuntu 24.04 LTS | AMD64 (amd64) | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-13 | See §2.3 |
-| 4 | Ubuntu 24.04 LTS | ARM64 (arm64) | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-15 | Re-verified under QEMU — agent 063 connected, all daemons up, Logstash established |
+| 4 | Ubuntu 24.04 LTS | ARM64 (arm64) | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-17 | Re-verified new license/rebrand build under QEMU — agent `098 u360-arm-u24-comb` connected, both services active/enabled, Logstash established, license docs present. Earlier 2026-12-15: agent 063 |
 | 5 | Ubuntu 22.04 LTS | AMD64 | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-15 | **Fixed** — combined DEB rebuilt from the current official Wazuh 4.14.7 (ELFs need only GLIBC_2.6). Agent 070 active + connected, Logstash established. See §2.6 |
 | 6 | Debian 12 | AMD64 | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-15 | **Fixed** (same rebuilt DEB, glibc 2.36). Agent 071 active + connected, Logstash established. See §2.6 |
 | 7 | Debian 13 | AMD64 | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-15 | See §2.7 — glibc 2.41; agent 061 connected, Logstash established |
@@ -24,6 +24,9 @@
 | 12 | SUSE Linux Enterprise Server 15 | AMD64 | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-15 | See §2.9 — RPM now `Requires: /usr/bin/ps`; `zypper -n --no-gpg-checks install` resolves deps (no `--nodeps`). Agent 073 active + connected; container-systemd supervision of metricbeat is flaky but the beat connects and ships. Issue #32 fixed |
 | 13 | SUSE Linux Enterprise Server 15 | ARM64 | Combined 7.10.2 RPM | ✅ **PASS** | 2026-12-15 | See §2.9 — agent 069 connected, all daemons up (same rebuilt RPM with `Requires: /usr/bin/ps`). Issue #32 fixed |
 | 14 | Kali Linux 7.1.5 | AMD64 | Combined 7.10.2 DEB | ✅ **PASS** | 2026-12-11 | §2 detail block pending |
+| 15 | Ubuntu resolute (EC2) | ARM64 (aarch64) | Combined 7.10.2 DEB (portal `/install.sh` one-liner) | ✅ **PASS** (install/enroll) | 2026-12-17 | Agent `093 Ubuntu-aarch64` connected; package auto-enabled `wazuh-agent` because the portal artifact was a **stale pre-rebrand build** (#42). FIM `/root` config was applied; new rebranded arm64 DEB built, upload pending. See §2.11 |
+| 16 | Ubuntu 24.04 LTS | ARM64 (arm64) | Agent-only 4.14.7 DEB (official Wazuh, arm64) | ✅ **PASS** | 2026-12-17 | QEMU; agent `099 u360-arm-u24-agent` connected; upstream `wazuh-agent.service` first start hit QEMU 45s timeout, restart → active+enabled. See §2.12 |
+| 17 | Rocky Linux 9 | ARM64 (aarch64) | Agent-only 4.14.7 RPM (official Wazuh, aarch64) | ✅ **PASS** | 2026-12-17 | QEMU; agent `102 u360-arm-r9-agent` connected; `wazuh-agent` active+enabled. See §2.12 |
 
 > **Note (2026-12-15 run):** all 14 matrix rows were re-executed on Docker
 > (amd64 native; arm64 under QEMU). Detail blocks §2.6–§2.9 cover the new run;
@@ -351,6 +354,63 @@ Then check the indexer for `host.name` / `agent.name` == the test agent name.
 
 ---
 
+### 2.11 License compliance + rebranded rebuild (PASS, 2026-12-17)
+
+**Changes verified**
+- `build-combined-deb.js`: control normalized to `Package: unishield-agent-combined`, `Version: 4.14.7+7.10.2-1`, `Conflicts/Replaces` legacy names; license docs injected under `/usr/share/licenses/unishield-agent-combined/` + `/usr/share/doc/unishield-agent-combined/copyright`; postinst enables/starts **both** services; self-verify fails on missing license docs.
+- `build-rpm.sh`: `License: GPLv2+ and ASL 2.0`; `%license` files under `/usr/share/licenses/unishield-agent-combined/` (installed even with dnf `tsflags=nodocs`).
+- Standalone metric 7.10.2 DEB/RPM repacked with Apache-2.0/NOTICE docs (`repack-metric-deb.sh`, `repack-metric-rpm.sh`).
+- Portal: 8.10.4 (`combined-8104`, `metricbeat-8104`) removed from UI matrix, `server.js INSTALL_PKGS`, `install.sh.template`; direct download URL returns 404; `licenses.html` + footer link added.
+
+**Fresh container tests (new artifacts built in temp `u360-out`)**
+- Ubuntu 24.04 amd64 DEB (`u360-out/..._amd64.deb`): install via `apt-get install -y /root/pkg.deb`; services `unishield-agent` + `unishield-metric-agent` both **active/enabled**; legacy `wazuh-agent` not found; agent `096 u360-lic-u24b` enrolled + connected; Logstash established; `/usr/share/licenses/unishield-agent-combined/` contains 6 files + `/usr/share/doc/unishield-agent-combined/copyright`.
+- Rocky 9 x86_64 RPM (`u360-out/...x86_64.rpm`): install via `dnf install -y /root/pkg.rpm` (image has `tsflags=nodocs`); both services **active/enabled**; agent `097 u360-lic-r9b` connected; Logstash established; `License=GPLv2+ and ASL 2.0`; license files present under `/usr/share/licenses/unishield-agent-combined/`.
+- Metric-only 7.10.2 DEB + RPM: install OK, service active, Apache-2.0/NOTICE docs present under `/usr/share/licenses/unishield-metric-agent/` (+ `copyright`).
+- Arm64 combined DEB + RPM (new license/rebrand builds) live-tested on fresh QEMU containers — PASS; see §2.12. Arm64 agent-only DEB/RPM also PASS; portal upload pending.
+- EC2 Ubuntu resolute ARM64 (2026-12-17): `/install.sh` one-liner installed stale portal arm64 artifact; agent `093 Ubuntu-aarch64` enrolled + connected; service showed as `wazuh-agent.service` (pre-rebrand artifact) — fixed by the new build once uploaded (#42).
+
+**Verdict:** PASS (license compliance + rebranded amd64 DEB / x86_64 RPM + arm64 combined DEB/RPM + arm64 agent-only DEB/RPM verified; portal upload + EC2 upgrade pending).
+
+---
+
+### 2.12 ARM64 all-agent verification — license/rebrand builds (PASS, 2026-12-17)
+
+**Environment**
+- Host: Windows + Docker Desktop; QEMU user-mode (`tonistiigi/binfmt --install arm64`)
+- Ubuntu containers: `geerlingguy/docker-ubuntu2404-ansible`, `--platform linux/arm64`, systemd
+- Rocky containers: `geerlingguy/docker-rockylinux9-ansible`, `--platform linux/arm64`, systemd
+- Managers from all containers: `1514/1515/5044` reachable (`/dev/tcp` probe ok)
+
+**Packages tested (all fresh containers, no prior agent)**
+
+| Container | Package / artifact | Result |
+|-----------|--------------------|--------|
+| `u360-arm-deb-comb` | `u360-out/unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb` (new license/rebrand build) | ✅ PASS — `unishield-agent` + `unishield-metric-agent` active/enabled; legacy `wazuh-agent` absent; unit `UniShield360 Agent`; agent `098 u360-arm-u24-comb` connected; Logstash established + `Config OK`; 6 license files + `copyright`; ownership correct |
+| `u360-arm-rpm-comb` | `u360-out/unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm` (new license/rebrand build) | ✅ PASS — both services active/enabled; legacy `wazuh-agent` absent; unit `UniShield360 Agent`; `License=GPLv2+ and ASL 2.0`; agent `100 u360-arm-r9-comb` connected; Logstash established + `Config OK`; `%license` files present under `/usr/share/licenses/unishield-agent-combined/`; ownership correct |
+| `u360-arm-deb-agent` | official `wazuh-agent_4.14.7-1_arm64.deb` | ✅ PASS — agent `099 u360-arm-u24-agent` enrolled + connected (`wazuh-agent.service`). Caveat: first `systemctl enable --now wazuh-agent` hit upstream `TimeoutSec=45` under QEMU (startup >45s); `systemctl restart wazuh-agent` → active+enabled and connected. Real ARM hardware is far faster; combined unit uses `TimeoutSec=90` and passed first start. |
+| `u360-arm-rpm-agent` | official `wazuh-agent-4.14.7-1.aarch64.rpm` | ✅ PASS — agent `102 u360-arm-r9-agent` enrolled + connected; `wazuh-agent` active+enabled; ownership correct |
+
+**`systemctl status unishield-agent` (Rocky 9 arm64, combined RPM)**
+```
+● unishield-agent.service - UniShield360 Agent
+     Loaded: loaded (/usr/lib/systemd/system/unishield-agent.service; enabled; preset: disabled)
+     Active: active (running) since Thu 2026-12-17 08:52:58 UTC; 7s ago
+       Docs: https://www.unishield360.com
+    Process: 71 ExecStart=/usr/bin/env /var/ossec/bin/wazuh-control start (code=exited, status=0/SUCCESS)
+  CGroup: ... wazuh-execd, wazuh-agentd, wazuh-syscheckd, wazuh-logcollector, wazuh-modulesd
+```
+`systemctl is-active unishield-agent unishield-metric-agent` → `active active`; `is-enabled` → `enabled enabled`.
+
+**QEMU performance notes**
+- Rocky arm64 `dnf install` took ~13 min (Python dnf transaction + RPM post scriptlet `register_configure_agent.sh` under emulation). Disable `dnf-makecache.timer` to avoid extra CPU load.
+- Ubuntu arm64 `apt-get update` + install took ~2–4 min.
+- QEMU `wazuh-syscheckd` consumes ~90–100% of a core; run arm64 containers one at a time for speed.
+- Metric-only packages are not offered for arm64 in the portal matrix; only `agent` and `combined-7102` exist for `deb-aarch64` / `rpm-aarch64`.
+
+**Verdict:** ✅ PASS — all portal-supported arm64 packages (combined DEB/RPM + agent-only DEB/RPM) install, enroll, and connect; combined packages ship both services + license docs. Portal upload/EC2 upgrade still pending.
+
+---
+
 ## 3. Data verification per agent (agent + Metricbeat data flows)
 
 All PASS agents delivered **both** pipelines: security events (Wazuh agent →
@@ -421,6 +481,14 @@ Full commands/results: [`docs/2026-12-15-full-matrix-test-report.md`](./docs/202
 | 2026-12-15 | 2/4 | Rocky 9 ARM64 / Ubuntu 24.04 ARM64 (re-verify) | `rocky9-arm2` / `ubuntu24-arm2` | ✅ PASS | QEMU; agents 064/063 re-confirmed connected, all daemons up |
 | 2026-12-17 | FIM | Rocky 9 AMD64 RPM (combined 7102) | `fim-rocky9` | ✅ PASS | /install.sh one-liner; FIM dirs incl. space path; added/modified/deleted realtime events |
 | 2026-12-17 | FIM | Ubuntu 24.04 AMD64 DEB (combined 7102) | `fim-ubuntu24` | ✅ PASS | same; fresh rebuilt DEB also verified unishield-agent active + no wazuh-agent |
+| 2026-12-17 | 15 | Ubuntu resolute ARM64 EC2 DEB (`/install.sh`, combined 7102) | `Ubuntu-aarch64` | ✅ PASS (stale artifact) | agent 093 connected; artifact pre-rebrand -> `wazuh-agent.service`; new arm64 DEB built, upload pending (#42) |
+| 2026-12-17 | LIC | Ubuntu 24.04 AMD64 DEB (new license/rebrand build) | `u360-lic-u24b` | ✅ PASS | both services active/enabled, agent 096 connected, Logstash OK, licenses dir present |
+| 2026-12-17 | LIC | Rocky 9 AMD64 RPM (new license/rebrand build) | `u360-lic-r9b` | ✅ PASS | both services active/enabled, agent 097 connected, Logstash OK, `%license` files installed despite nodocs |
+| 2026-12-17 | LIC | Metric-only 7.10.2 DEB + RPM | n/a | ✅ PASS | install OK, service active, Apache-2.0/NOTICE docs present |
+| 2026-12-17 | LIC-ARM | Ubuntu 24.04 ARM64 DEB (new license/rebrand combined) | `u360-arm-u24-comb` | ✅ PASS | QEMU arm64; agent 098 connected, both services active+enabled, Logstash OK, 6 license docs + copyright |
+| 2026-12-17 | LIC-ARM | Rocky 9 ARM64 RPM (new license/rebrand combined) | `u360-arm-r9-comb` | ✅ PASS | QEMU arm64; agent 100 connected, both services active+enabled, Logstash OK, `License=GPLv2+ and ASL 2.0`, `%license` docs |
+| 2026-12-17 | LIC-ARM | Ubuntu 24.04 ARM64 agent-only DEB (official Wazuh) | `u360-arm-u24-agent` | ✅ PASS | QEMU arm64; agent 099 connected; upstream unit first start hit 45s timeout, restart active+enabled |
+| 2026-12-17 | LIC-ARM | Rocky 9 ARM64 agent-only RPM (official Wazuh) | `u360-arm-r9-agent` | ✅ PASS | QEMU arm64; agent 102 connected; `wazuh-agent` active+enabled |
 
 ---
 

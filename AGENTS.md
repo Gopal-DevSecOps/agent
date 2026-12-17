@@ -37,7 +37,7 @@ arch (`uname -m`) + package manager (apt/dnf/zypper/yum), picks the package from
 the same matrix as the page, downloads/installs it, writes the Metricbeat
 Logstash config, applies FIM dirs and verifies. A **Download install.sh** button
 gives the same script as a file (client-side blob built from `buildCommand()`).
-Windows/macOS still show the full PowerShell/bash script.
+Windows has the same one-liner flow: `powershell -NoProfile -ExecutionPolicy Bypass -Command "curl.exe -sk -o u360-install.ps1 'https://<host>:3096/install.ps1?manager=...&pkg=...' ; .\u360-install.ps1"` — `server.js` serves `GET /install.ps1` from `unishield360/install.ps1.template` with the same query validation (PowerShell single-quote escaping, `$FIM_DIRS` array), and a **Download install.ps1** button gives the full script as a file. `Download pre-configured .exe` stays Windows-only. macOS still shows the full bash script.
 
 ### File Integrity Monitoring (FIM) form input
 The deploy page has an optional **FIM** step (multiple directories, added one by
@@ -114,6 +114,18 @@ Also required in the spec:
   `unishield-agent`, and the post scriptlet stops/disables a legacy `wazuh-agent`
   unit before enabling `unishield-agent`. Deploy page + `install.sh.template` detect
   the unit at runtime (`$AGENT_SVC`) so old/official packages still work.
+- **License/notice docs (compliance)**: RPM spec must use `License: GPLv2+ and ASL 2.0`
+  (never `Proprietary`) and ship docs as `%license` under
+  `/usr/share/licenses/unishield-agent-combined/` so dnf `tsflags=nodocs` still installs
+  them. DEB ships full texts under `/usr/share/licenses/unishield-agent-combined/` plus
+  `/usr/share/doc/unishield-agent-combined/copyright` (survives `path-exclude=/usr/share/doc/*`).
+  Assets live in `packaging/licenses/`; Metricbeat `LICENSE.txt`/`NOTICE.txt` are extracted
+  from the official Metricbeat package (DEB `--mb-archdeb`/`--mb-official`, RPM download).
+  Standalone metric 7.10.2 packages are repacked with Apache-2.0 docs via
+  `packaging/repack-metric-deb.sh` / `repack-metric-rpm.sh`.
+- **Metricbeat 8.10.4 is withheld** (Elastic License 2.0 / SSPL): do not re-add
+  `metricbeat-8104`/`combined-8104` to the deploy page, `/install.sh`, or allow direct
+  downloads until license review clears it.
 
 ### Gotcha: Python `%` formatting
 When generating `%attr(...)` in the embedded Python, escape the literal percent:
@@ -142,17 +154,28 @@ OUT_DIR=.../downloads bash packaging/build-rpm.sh aarch64      # downloads offic
 ```
 
 ```powershell
-# DEB: Windows + msys64 xz/zstd on PATH; --mb-archdeb supplies the arm64 Metricbeat ELF
-node packaging\build-combined-deb.js --agent <wazuh-agent_..._arm64.deb> `
+# DEB (amd64): use the original official agent deb as agent+control; --mb-official
+# supplies the Metricbeat LICENSE.txt/NOTICE.txt (base metric deb has none)
+node packaging\build-combined-deb.js --agent <wazuh-agent_4.14.7-1_amd64.deb> `
+  --mb-base .../unishield-metric-agent_7.10.2-1_amd64.deb `
+  --mb-official <metricbeat-oss-7.10.2-amd64.deb> `
+  --control <wazuh-agent_4.14.7-1_amd64.deb> --arch amd64 `
+  --out .../unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb
+
+# DEB (arm64): official arm64 agent deb is both agent+control; --mb-archdeb is the
+# official arm64 Metricbeat deb (ELF + license docs)
+node packaging\build-combined-deb.js --agent <wazuh-agent_4.14.7-1_arm64.deb> `
   --mb-base .../unishield-metric-agent_7.10.2-1_amd64.deb `
   --mb-archdeb <metricbeat-oss-7.10.2-arm64.deb> `
-  --control .../unishield-agent-combined_..._amd64.deb --arch arm64 --out .../..._arm64.deb
+  --control <wazuh-agent_4.14.7-1_arm64.deb> --arch arm64 --out .../..._arm64.deb
 ```
 
-The metric-agent amd64 `.deb` is a safe base for any arch: layout/config/unit
-are arch-neutral, only the ELF is swapped. Test under QEMU with a **multi-arch
-systemd image** (`geerlingguy/docker-*-ansible`, `--platform linux/arm64`);
-details + evidence in `docs/arm64-test-report.md`.
+The builder normalizes the control file (`Package: unishield-agent-combined`,
+`Version: 4.14.7+7.10.2-1`, `Conflicts/Replaces` legacy names). The metric-agent
+amd64 `.deb` is a safe base for any arch: layout/config/unit are arch-neutral,
+only the ELF is swapped. Test under QEMU with a **multi-arch systemd image**
+(`geerlingguy/docker-*-ansible`, `--platform linux/arm64`); details + evidence in
+`docs/arm64-test-report.md`.
 
 ---
 
@@ -293,17 +316,26 @@ If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
 ## 6. After changing code
 
 1. Rebuild the RPM: `bash packaging/build-rpm.sh x86_64` (or `aarch64`).
-2. Rebuild the DEB: `node packaging/build-combined-deb.js --agent … --mb-base … --control … --arch amd64 --out …`
-   — for arm64 also pass `--mb-archdeb metricbeat-oss-7.10.2-arm64.deb` and
-   `--agent wazuh-agent_4.14.7-1_arm64.deb` (see §2 cross-arch; `docs/packaging-fixes.md` §4).
-   The self-verify must print
+   Verify output: `License: GPLv2+ and ASL 2.0` and the `%license` docs under
+   `/usr/share/licenses/unishield-agent-combined/`.
+2. Rebuild the DEB: `node packaging/build-combined-deb.js --agent <official wazuh-agent deb>
+   --mb-base .../unishield-metric-agent_7.10.2-1_amd64.deb --mb-official <official metricbeat-oss deb>
+   --control <official wazuh-agent deb> --arch amd64 --out …`
+   — for arm64 pass `--mb-archdeb metricbeat-oss-7.10.2-arm64.deb` and
+   `--agent/--control wazuh-agent_4.14.7-1_arm64.deb` (see §2 cross-arch).
+   The self-verify must print `control Package: unishield-agent-combined`,
+   `license files (usr/share/licenses/unishield-agent-combined): 6 | copyright: yes | missing: none`,
    `output: logstash | creds: none`, `agent service unit: usr/lib/systemd/system/unishield-agent.service`
    (`legacy unit files: none`) and `postinst enables unishield-agent: yes`.
+   Also repack the standalone metric 7.10.2 packages with
+   `packaging/repack-metric-deb.sh` / `packaging/repack-metric-rpm.sh`.
 3. Install on a **fresh** systemd container (not one that already had an
    agent) and run §5 — for both RPM (Rocky) and DEB (Ubuntu) when both changed.
+   Check both services are `active`+`enabled` and `/usr/share/licenses/unishield-agent-combined/`
+   exists (Rocky images use `tsflags=nodocs`; Ubuntu images exclude `/usr/share/doc`).
 4. Upload the new `.rpm`/`.deb` to the portal host `unishield360/downloads/`.
-5. Redeploy the portal so `deploy-agent.html` changes go live
-   (`deploy-agent.sh` / `git pull` + `pm2 restart`).
+5. Redeploy the portal so `deploy-agent.html` / `server.js` / `licenses.html` changes
+   go live (`deploy-agent.sh` / `git pull` + `pm2 restart`).
 
 ## 7. Rules for agents editing this repo
 
@@ -324,4 +356,11 @@ If `WAZUH_AGENT_NAME` is unset, the name defaults to the hostname.
 - Agent service name is `unishield-agent` (never hardcode `wazuh-agent` in generated
   commands — use the `$AGENT_SVC` runtime detection from `linuxAgentSvcDetect()` /
   the template snippet so official aarch64 agent-only packages still work).
-- Always validate with the §5 checklist before declaring success.
+- Keep upstream copyright/license notices in package docs (never strip them). Use
+  `License: GPLv2+ and ASL 2.0` in RPM, `%license` under `/usr/share/licenses/`, and
+  never ship `License: Proprietary`. Required texts stay in docs; UI/unit branding stays
+  UniShield360. Metricbeat 8.10.4 (Elastic License 2.0 / SSPL) stays withheld until
+  license review clears it.
+- Always validate with the §5 checklist before declaring success; add license checks:
+  `ls /usr/share/licenses/unishield-agent-combined/` and `rpm -q --qf '%{LICENSE}'`
+  (or `dpkg-query -W` for DEB).

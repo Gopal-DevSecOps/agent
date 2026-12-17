@@ -69,6 +69,32 @@ install -m 0644 "$TPL/system.yml"     "$ROOT/etc/metricbeat/modules.d/system.yml
 install -m 0644 "$TPL/system.yml"     "$ROOT/usr/share/metricbeat-oss/modules.d/system.yml"
 install -m 0644 "$TPL/unishield-metric-agent.service" "$ROOT/etc/systemd/system/unishield-metric-agent.service"
 
+# ---- License / notice docs (compliance) ----
+# Upstream copyright/license notices stay in package docs; the UI/unit branding
+# stays UniShield360. Metricbeat LICENSE/NOTICE come straight from the official
+# Elastic RPM extracted at $WORK/mb.
+echo ">> staging license documents"
+# Fedora/RHEL convention + dnf `tsflags=nodocs` resilience: license/notice files
+# live under /usr/share/licenses and are tagged %license (installed even when
+# documentation is excluded).
+DOCDIR="$ROOT/usr/share/licenses/unishield-agent-combined"
+mkdir -p "$DOCDIR"
+install -m 0644 "$ROOT_DIR/packaging/licenses/wazuh-LICENSE.txt" "$DOCDIR/LICENSE-Wazuh-GPLv2"
+install -m 0644 "$ROOT_DIR/packaging/licenses/Apache-2.0.txt" "$DOCDIR/LICENSE-Apache-2.0"
+install -m 0644 "$ROOT_DIR/packaging/licenses/THIRD-PARTY-NOTICES.txt" "$DOCDIR/THIRD-PARTY-NOTICES"
+install -m 0644 "$ROOT_DIR/packaging/licenses/deb-copyright.txt" "$DOCDIR/copyright"
+MB_NOTICE="$(find "$WORK/mb" -type f -path '*/usr/share/metricbeat/NOTICE.txt' -print -quit || true)"
+MB_LICENSE_TXT="$(find "$WORK/mb" -type f -path '*/usr/share/metricbeat/LICENSE.txt' -print -quit || true)"
+if [ -z "$MB_NOTICE" ] || [ -z "$MB_LICENSE_TXT" ]; then
+  echo "ERROR: Metricbeat LICENSE.txt/NOTICE.txt not found in the official metricbeat RPM" >&2
+  exit 1
+fi
+install -m 0644 "$MB_NOTICE" "$DOCDIR/NOTICE-Metricbeat"
+install -m 0644 "$MB_LICENSE_TXT" "$DOCDIR/LICENSE-Metricbeat-Apache-2.0"
+if [ -f "$ROOT/usr/share/doc/wazuh-agent/copyright" ]; then
+  install -m 0644 "$ROOT/usr/share/doc/wazuh-agent/copyright" "$DOCDIR/Wazuh-copyright"
+fi
+
 # Drop any stock metricbeat unit paths pulled in from the metricbeat RPM (we use our own).
 rm -rf "$ROOT/usr/share/metricbeat" "$ROOT/etc/systemd/system/metricbeat.service" \
        "$ROOT/usr/lib/systemd/system/metricbeat.service" "$ROOT/etc/metricbeat/metricbeat.reference.yml" 2>/dev/null || true
@@ -128,9 +154,14 @@ for p in \
   /usr/share/metricbeat-oss/modules.d \
   /usr/share/metricbeat-oss/modules.d/system.yml \
   /var/log/metricbeat \
-  /var/lib/metricbeat ; do
+  /var/lib/metricbeat \
+  /usr/share/licenses/unishield-agent-combined ; do
   printf '%s\n' "$p" >> "$WORK/filelist"
 done
+# License/notice documents.
+find "$DOCDIR" -type f | while IFS= read -r f; do
+  printf '/%s\n' "${f#"$ROOT"/}"
+done >> "$WORK/filelist"
 # Files renamed during the service rebrand (Wazuh internal installer templates).
 cat "$WORK/rebrand_extra" >> "$WORK/filelist" 2>/dev/null || true
 sort -u "$WORK/filelist" -o "$WORK/filelist"
@@ -235,6 +266,14 @@ for p in files:
     else:
         isdir = os.path.isdir(os.path.join(src_root, p.lstrip('/')))
         perm, owner, group = ('0755', 'root', 'root') if isdir else ('0644', 'root', 'root')
+    licdir = '/usr/share/licenses/unishield-agent-combined'
+    if p == licdir or p.startswith(licdir + '/'):
+        if isdir:
+            file_entries.append('%%attr(%s,%s,%s) %%dir %s' % (perm, owner, group, p))
+        else:
+            # %license files are installed even when dnf uses tsflags=nodocs.
+            file_entries.append('%%license %%attr(%s,%s,%s) %s' % (perm, owner, group, p))
+        continue
     tag = '%dir ' if isdir else ''
     file_entries.append('%%attr(%s,%s,%s) %s%s' % (perm, owner, group, tag, p))
 
@@ -261,7 +300,7 @@ Name: {name}
 Version: {version}
 Release: {release}
 Summary: UniShield360 Agent + Metricbeat OSS (combined)
-License: Proprietary
+License: GPLv2+ and ASL 2.0
 AutoReqProv: yes
 Requires: /usr/bin/ps
 Conflicts: wazuh-agent, metricbeat, unishield-agent, unishield-metric-agent
@@ -328,5 +367,16 @@ else
 fi
 echo "-- agent service unit (must be unishield-agent.service only) --"
 rpm -qpl "$OUT_RPM" | grep -E 'systemd/system/(unishield|wazuh)-agent\.service$|/init\.d/wazuh-agent$' || echo "WARNING: agent unit missing" >&2
+echo "-- license metadata + docs --"
+rpm -qp --qf 'License: %{LICENSE}\n' "$OUT_RPM" || true
+MISSING_DOCS=""
+RPM_PATHS="$(rpm -qpl "$OUT_RPM")"
+for f in LICENSE-Wazuh-GPLv2 LICENSE-Apache-2.0 NOTICE-Metricbeat THIRD-PARTY-NOTICES copyright; do
+  printf '%s\n' "$RPM_PATHS" | grep -qx "/usr/share/licenses/unishield-agent-combined/$f" || MISSING_DOCS="$MISSING_DOCS $f"
+done
+if [ -n "$MISSING_DOCS" ]; then
+  echo "ERROR: license docs missing from RPM:$MISSING_DOCS" >&2; exit 1
+fi
+printf '%s\n' "$RPM_PATHS" | grep -E '^/usr/share/licenses/unishield-agent-combined/' | sort
 
 echo "DONE: $OUT_RPM"

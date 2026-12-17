@@ -1,0 +1,64 @@
+UniShield360 Agent (combined package) - Third-Party Notices
+===========================================================
+
+This package (unishield-agent-combined) bundles the following open-source
+components:
+
+1. Wazuh Agent 4.14.7
+   License: GNU General Public License, version 2, with the OpenSSL license
+            exception (see LICENSE-Wazuh-GPLv2 and the Wazuh copyright file).
+   Copyright: Portions Copyright (C) 2015, Wazuh Inc.
+              Based on work Copyright (C) 2003 - 2013 Trend Micro, Inc.
+   Source code:
+     https://github.com/wazuh/wazuh/tree/v4.14.7
+   Official binary/source packages:
+     https://packages.wazuh.com/4.x/
+
+2. Metricbeat OSS 7.10.2
+   License: Apache License, Version 2.0 (see LICENSE-Apache-2.0 and the
+            upstream Metricbeat LICENSE/NOTICE files).
+   Copyright: Elasticsearch B.V. and contributors.
+   Source code:
+     https://github.com/elastic/beats/tree/v7.10.2
+   Official packages:
+     https://artifacts.elastic.co/downloads/beats/metricbeat/
+
+Modifications by UniShield360 (2026-12-17)
+------------------------------------------
+The following changes were made for this combined package. Modified files
+remain under the licenses of their respective upstream projects:
+  - The systemd service unit shipped with the Wazuh agent was renamed to
+    unishield-agent.service (Description: "UniShield360 Agent") and the stock
+    wazuh-agent.service / SysV init script were removed. Inherited maintainer
+    scripts and internal agent templates were updated to the new unit name.
+  - Metricbeat is installed under /usr/share/metricbeat-oss with a replacement
+    configuration template that outputs to Logstash over TLS and contains no
+    embedded credentials.
+  - Packaging scripts and install/uninstall helpers were rewritten for the
+    UniShield360 combined package layout.
+
+Written offer for source code (GPLv2 section 3(b))
+--------------------------------------------------
+For a period of three (3) years from the date of distribution, UniShield360
+offers, to any third party, a complete machine-readable copy of the
+corresponding source code for the Wazuh components distributed in this package
+(including the scripts used to control compilation and installation and the
+modifications described above), for a charge no more than the cost of
+physically performing source distribution. The corresponding source is also
+available from the upstream locations listed above.
+
+For source requests, contact: support@unishield360.com
+
+Full license texts
+------------------
+This package includes the following license documents:
+  - DEB: /usr/share/licenses/unishield-agent-combined/ (full texts) and
+         /usr/share/doc/unishield-agent-combined/copyright (summary)
+  - RPM: /usr/share/licenses/unishield-agent-combined/ (%license files)
+Files:
+  - LICENSE-Wazuh-GPLv2        (Wazuh license: GPLv2 + OpenSSL exception)
+  - LICENSE-Apache-2.0         (Apache License 2.0)
+  - LICENSE-Metricbeat-Apache-2.0 (upstream Metricbeat LICENSE)
+  - NOTICE-Metricbeat          (upstream Metricbeat NOTICE)
+  - Wazuh-copyright            (upstream Wazuh copyright)
+  - THIRD-PARTY-NOTICES        (this file)

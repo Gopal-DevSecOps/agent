@@ -104,16 +104,18 @@ function readBody(req, cb) {
 }
 
 // Turn the browser script into a self-contained one:
-//  - drop the runtime download line (installer comes from the bundle)
-//  - reference the embedded installer by absolute $PSScriptRoot path
+//  - drop the runtime download lines (installers come from the bundle)
+//  - reference every embedded installer by absolute $PSScriptRoot path
 //  - log everything to ProgramData and surface failures via exit code
-function bundleScript(script, pkgName) {
+// `pkgs` may be one package object or an array (combined = agent + Metricbeat).
+function bundleScript(script, pkgs) {
+  const list = (Array.isArray(pkgs) ? pkgs : (pkgs ? [pkgs] : [])).filter(function (p) { return p && p.name; });
   let s = script.replace(/^curl\.exe[^\r\n]*$/gm, "# installer provided by the bundle (no download needed)");
 
-  if (pkgName) {
-    const esc = pkgName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const pkg of list) {
+    const esc = pkg.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp("\\.\\\\" + esc, "g");
-    s = s.replace(re, function () { return '"$PSScriptRoot\\' + pkgName + '"'; });
+    s = s.replace(re, function () { return '"$PSScriptRoot\\' + pkg.name + '"'; });
   }
 
   const pre = [
@@ -122,15 +124,17 @@ function bundleScript(script, pkgName) {
     "New-Item -ItemType Directory -Path $__u360Log -Force | Out-Null",
     "try { Start-Transcript -Path (Join-Path $__u360Log 'install.log') -Append -Force | Out-Null } catch {}",
     "trap { try { Stop-Transcript | Out-Null } catch {}; Write-Host ('ERROR: ' + $_); exit 1 }",
-    "Set-Location -LiteralPath $PSScriptRoot",
-    "if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '" + (pkgName || "installer.exe") + "'))) { Write-Host 'ERROR: embedded installer missing'; exit 1 }"
-  ].join("\r\n");
+    "Set-Location -LiteralPath $PSScriptRoot"
+  ].concat(list.map(function (pkg) {
+    return "if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot '" + pkg.name + "'))) { Write-Host 'ERROR: embedded installer missing: " + pkg.name + "'; exit 1 }";
+  })).join("\r\n");
 
   const post = "\r\ntry { Stop-Transcript | Out-Null } catch {}\r\n";
   return pre + "\r\n" + s + post;
 }
 
-function buildNsi(outPath, scriptPath, pkg) {
+function buildNsi(outPath, scriptPath, pkgs) {
+  const list = (Array.isArray(pkgs) ? pkgs : (pkgs ? [pkgs] : [])).filter(function (p) { return p && p.path && p.name; });
   const sp = scriptPath.replace(/\\/g, "/");
   const op = outPath.replace(/\\/g, "/");
   const lines = [
@@ -148,7 +152,7 @@ function buildNsi(outPath, scriptPath, pkg) {
     "Section",
     '  SetOutPath "$TEMP\\u360setup"'
   ];
-  if (pkg) {
+  for (const pkg of list) {
     const pp = pkg.path.replace(/\\/g, "/");
     lines.push('  File /oname=' + pkg.name + ' "' + pp + '"');
   }
@@ -188,9 +192,20 @@ function handleBuild(req, res) {
       return send(res, 400, "unexpected script content");
     }
 
-    const pkg = resolvePackage(payload.package);
-    if (!pkg) {
+    // Combined packages carry two installers (agent + Metricbeat): the page
+    // sends them in `packages`; the single `package` field stays supported.
+    const requested = Array.isArray(payload.packages) && payload.packages.length
+      ? payload.packages
+      : (payload.package ? [payload.package] : []);
+    if (!requested.length || requested.length > 3) {
       return send(res, 400, "unknown or missing package (not found in downloads)");
+    }
+    const pkgs = [];
+    const seen = new Set();
+    for (const item of requested) {
+      const pkg = resolvePackage(item);
+      if (!pkg) return send(res, 400, "unknown or missing package (not found in downloads)");
+      if (!seen.has(pkg.name)) { seen.add(pkg.name); pkgs.push(pkg); }
     }
 
     const outName = safeName(payload.name);
@@ -201,8 +216,8 @@ function handleBuild(req, res) {
 
     try {
       // BOM so Windows PowerShell 5.1 reliably reads it as UTF-8.
-      fs.writeFileSync(scriptPath, "\uFEFF" + bundleScript(script, pkg.name), "utf8");
-      fs.writeFileSync(nsiPath, buildNsi(outPath, scriptPath, pkg), "utf8");
+      fs.writeFileSync(scriptPath, "\uFEFF" + bundleScript(script, pkgs), "utf8");
+      fs.writeFileSync(nsiPath, buildNsi(outPath, scriptPath, pkgs), "utf8");
     } catch (e) {
       cleanup(dir);
       return send(res, 500, "write failed: " + e.message);

@@ -139,14 +139,23 @@ function sendError(res, code, msg) {
 }
 
 // ---- Dynamic one-shot installer: GET /install.sh?manager=...&pkg=...&fim=... ----
+// (and the Windows equivalent: GET /install.ps1?manager=...&pkg=...&fim=...)
 const INSTALL_TEMPLATE = path.join(ROOT, "install.sh.template");
-const INSTALL_PKGS = ["agent", "metricbeat-7102", "metricbeat-8104", "combined-7102", "combined-8104"];
+const INSTALL_PS1_TEMPLATE = path.join(ROOT, "install.ps1.template");
+// Metricbeat 8.10.4 packages are withheld pending Elastic License 2.0 / SSPL
+// review, so only 7.10.2 (Apache-2.0) variants are offered.
+const INSTALL_PKGS = ["agent", "metricbeat-7102", "combined-7102"];
 
 function shSingleQuote(v) {
   return "'" + String(v).replace(/'/g, "'\\''") + "'";
 }
 
-function buildInstallScript(req, pathname) {
+function psSingleQuote(v) {
+  return "'" + String(v).replace(/'/g, "''") + "'";
+}
+
+// Shared query validation for /install.sh and /install.ps1.
+function parseInstallParams(req) {
   const q = new URL(req.url, "http://localhost").searchParams;
   const bad = (msg) => ({ error: msg, status: 400 });
   const pick = (name, def, re, maxLen) => {
@@ -184,32 +193,60 @@ function buildInstallScript(req, pathname) {
     }
   }
 
+  return { manager, mport, proto, eport, name, group, ls, pkg, fimDirs };
+}
+
+function renderInstallTemplate(req, pathname, templatePath, scriptName, quoteFn, mapFn) {
+  const params = parseInstallParams(req);
+  if (params.error) return params;
+
   const scheme = req.socket && req.socket.encrypted ? "https" : "http";
   const host = req.headers.host || "localhost";
-  const prefix = pathname.slice(0, pathname.length - "install.sh".length);
+  const prefix = pathname.slice(0, pathname.length - scriptName.length);
   const downloadsBase = scheme + "://" + host + prefix + "downloads";
 
-  const map = {
-    MANAGER: shSingleQuote(manager),
-    MPORT: shSingleQuote(mport),
-    PROTO: shSingleQuote(proto),
-    EPORT: shSingleQuote(eport),
-    AGENT_NAME: shSingleQuote(name),
-    GROUP: shSingleQuote(group),
-    LS_HOST: ls,
-    PKG: shSingleQuote(pkg),
-    DOWNLOADS_BASE: shSingleQuote(downloadsBase),
-    FIM_DIRS: fimDirs.map(shSingleQuote).join(" ")
-  };
+  const map = mapFn(params, downloadsBase, quoteFn);
 
   let tpl;
   try {
-    tpl = fs.readFileSync(INSTALL_TEMPLATE, "utf8");
+    tpl = fs.readFileSync(templatePath, "utf8");
   } catch (e) {
     return { error: "Install template missing", status: 500 };
   }
   const body = tpl.replace(/__([A-Z_]+)__/g, (m, k) => (k in map ? map[k] : m));
   return { body: body };
+}
+
+function buildInstallScript(req, pathname) {
+  return renderInstallTemplate(req, pathname, INSTALL_TEMPLATE, "install.sh", shSingleQuote,
+    (p, downloadsBase, quote) => ({
+      MANAGER: quote(p.manager),
+      MPORT: quote(p.mport),
+      PROTO: quote(p.proto),
+      EPORT: quote(p.eport),
+      AGENT_NAME: quote(p.name),
+      GROUP: quote(p.group),
+      LS_HOST: p.ls,
+      PKG: quote(p.pkg),
+      DOWNLOADS_BASE: quote(downloadsBase),
+      FIM_DIRS: p.fimDirs.map(quote).join(" ")
+    }));
+}
+
+function buildInstallPs1Script(req, pathname) {
+  return renderInstallTemplate(req, pathname, INSTALL_PS1_TEMPLATE, "install.ps1", psSingleQuote,
+    (p, downloadsBase, quote) => ({
+      MANAGER: quote(p.manager),
+      MPORT: quote(p.mport),
+      PROTO: quote(p.proto),
+      EPORT: quote(p.eport),
+      AGENT_NAME: quote(p.name),
+      GROUP: quote(p.group),
+      LS_HOST: quote(p.ls),
+      PKG: quote(p.pkg),
+      DOWNLOADS_BASE: quote(downloadsBase),
+      FIM_DIRS: p.fimDirs.map(quote).join(", ")
+    }));
 }
 
 function serveFile(req, res, filePath) {
@@ -285,6 +322,24 @@ function handleRequest(req, res) {
     return res.end(r.body);
   }
 
+  // Dynamic one-shot Windows installer (one-liner on the deploy page):
+  //   powershell -NoProfile -ExecutionPolicy Bypass -Command "curl.exe -sk -o u360-install.ps1 'https://<host>:3096/install.ps1?...'; .\u360-install.ps1"
+  if (pathname.endsWith("/install.ps1")) {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      return sendError(res, 405, "Method not allowed");
+    }
+    const r = buildInstallPs1Script(req, pathname);
+    if (r.error) return sendError(res, r.status || 400, r.error);
+    res.writeHead(200, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Content-Disposition": 'inline; filename="u360-install.ps1"',
+      "Cache-Control": "no-store",
+      "Content-Length": Buffer.byteLength(r.body)
+    });
+    if (req.method === "HEAD") return res.end();
+    return res.end(r.body);
+  }
+
   // Match "/api/build-exe" even when the page is served from a sub-folder
   // (e.g. "/unishield360/api/build-exe") and normalize it for the builder.
   const buildIdx = pathname.indexOf("/api/build-exe");
@@ -302,6 +357,12 @@ function handleRequest(req, res) {
 
   if (req.method !== "GET" && req.method !== "HEAD") {
     return sendError(res, 405, "Method not allowed");
+  }
+
+  // Metricbeat 8.10.4 artifacts (Elastic License 2.0 / SSPL) are not
+  // distributed until license review clears; refuse direct downloads too.
+  if (/\/downloads\/.*(8\.10\.4|8104)/i.test(pathname)) {
+    return sendError(res, 404, "Not found (license review pending)");
   }
 
   const rel = pathname === "/" ? "/" + INDEX_FILE : pathname;

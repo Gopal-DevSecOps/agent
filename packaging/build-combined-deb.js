@@ -14,9 +14,18 @@
  *     --agent <wazuh-agent_..._arm64.deb> \
  *     --mb-base <unishield-metric-agent_..._amd64.deb> \
  *     --mb-archdeb <metricbeat-oss-...-arm64.deb> \
- *     --control <unishield-agent-combined_..._amd64.deb> \
+ *     --control <wazuh-agent_4.14.7-1_arm64.deb> \
  *     --arch arm64 \
  *     --out <unishield-agent-combined_..._arm64.deb>
+ *
+ * `--mb-archdeb` / `--mb-official` are also used as the source of the upstream
+ * Metricbeat LICENSE.txt + NOTICE.txt license documents. When the base metric
+ * package does not ship them (e.g. native amd64 build), pass
+ * `--mb-official <official metricbeat-oss-...deb>`.
+ *
+ * The control file is normalized: Package `unishield-agent-combined`, Version
+ * `--version` (default 4.14.7+7.10.2-1), UniShield maintainer/description, and
+ * Conflicts/Replaces for the legacy `wazuh-agent` / metric-agent names.
  *
  * XZ decoding: uses the pure-JS `xz-decompress` module if resolvable
  * (set XZ_MODULE_DIR=.../node_modules), otherwise falls back to the `xz`
@@ -37,13 +46,22 @@ function arg(name, def) {
 const AGENT = arg('agent');
 const MB_BASE = arg('mb-base');
 const MB_ARCHDEB = arg('mb-archdeb');
+const MB_OFFICIAL = arg('mb-official');
 const CONTROL = arg('control');
 const ARCH = arg('arch');
+const VERSION = arg('version', '4.14.7+7.10.2-1');
 const OUT = arg('out');
 if (!AGENT || !MB_BASE || !CONTROL || !ARCH || !OUT) {
   console.error('Missing args. See header for usage.');
   process.exit(2);
 }
+
+const PKG_NAME = 'unishield-agent-combined';
+const DOC_DIR = 'usr/share/doc/' + PKG_NAME;
+// Full license texts live outside /usr/share/doc so they are still installed
+// on hosts whose dpkg config uses path-exclude=/usr/share/doc/* (common in
+// container/minimal images); only the summary `copyright` file stays in docs.
+const LIC_DIR = 'usr/share/licenses/' + PKG_NAME;
 
 const MB_BIN_NAME = 'usr/share/metricbeat-oss/metricbeat';
 // Candidate binary paths inside the official Elastic .deb.
@@ -251,7 +269,7 @@ function octalField(n, len) {
 }
 // Build a fresh ustar record (regular file, root:root) for the injected unit,
 // which does not come from any source archive.
-function makeTarRecord(name, data, mode) {
+function makeTarRecord(name, data, mode, typeFlag) {
   if (Buffer.byteLength(name, 'utf8') >= 100) throw new Error('tar name too long: ' + name);
   const hdr = Buffer.alloc(512);
   hdr.write(name, 0, 100, 'ascii');
@@ -261,7 +279,8 @@ function makeTarRecord(name, data, mode) {
   hdr.write(octalField(data.length, 12), 124, 'ascii');
   hdr.write(octalField(Math.floor(Date.now() / 1000), 12), 136, 'ascii');
   hdr.fill(0x20, 148, 156);
-  hdr[156] = 0x30; // '0' = regular file
+  const tf = typeFlag || '0';
+  hdr[156] = tf.charCodeAt(0); // '0' = regular file, '5' = directory
   hdr.write('ustar\0', 257, 'ascii');
   hdr.write('00', 263, 'ascii');
   hdr.write('root', 265, 'ascii');
@@ -272,7 +291,14 @@ function makeTarRecord(name, data, mode) {
   for (let i = 0; i < 512; i++) sum += hdr[i];
   hdr.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 'ascii');
   const pad = (512 - (data.length % 512)) % 512;
-  return { name, bytes: Buffer.concat([hdr, data, Buffer.alloc(pad)]), extLen: 0, hdr, size: data.length, type: '0' };
+  return { name, bytes: Buffer.concat([hdr, data, Buffer.alloc(pad)]), extLen: 0, hdr, size: data.length, type: tf };
+}
+// Directories must be present as tar entries before their files, otherwise
+// dpkg's tar extraction fails to create the parent dir (e.g. a new
+// usr/share/doc/<package>/ path).
+function makeTarDir(name, mode) {
+  const dirName = name.endsWith('/') ? name : name + '/';
+  return makeTarRecord(dirName, Buffer.alloc(0), mode || 0o755, '5');
 }
 // Rebrand `wazuh-agent` systemd service references in a control script
 // (postinst/preinst/prerm/postrm). Paths such as /var/ossec/bin/wazuh-agentd,
@@ -286,6 +312,29 @@ function rebrandAgentService(text) {
     }
     return ln;
   }).join('\n');
+}
+
+function dropControlField(txt, name) {
+  const re = new RegExp('^' + name + ':[^\\n]*(?:\\n[ \\t][^\\n]*)*\\n?', 'im');
+  return txt.replace(re, '');
+}
+function setControlField(txt, name, value) {
+  txt = dropControlField(txt, name);
+  const line = name + ': ' + value + '\n';
+  if (/^Description:/m.test(txt)) return txt.replace(/^Description:/m, line + 'Description:');
+  return txt.replace(/\n*$/, '\n') + line;
+}
+// Pull the upstream Metricbeat license/notice docs out of any official
+// Elastic package's data archive records (not from the repacked base, which
+// may have stripped them).
+function pickMetricbeatDocs(recs) {
+  const out = {};
+  for (const r of recs) {
+    const n = r.name.replace(/^\.\//, '');
+    if (/^usr\/share\/(metricbeat|doc\/metricbeat)\/LICENSE(\.txt)?$/i.test(n) && !out.license) out.license = dataOf(r);
+    if (/^usr\/share\/(metricbeat|doc\/metricbeat)\/NOTICE(\.txt)?$/i.test(n) && !out.notice) out.notice = dataOf(r);
+  }
+  return out;
 }
 
 /* ---------------- main ---------------- */
@@ -306,7 +355,9 @@ function rebrandAgentService(text) {
   const agentRecs = [];
   let rebrandedTpl = 0;
   let rebrandedScripts = 0;
+  let wazuhCopyright = null;
   for (const r of parsedAgentRecs) {
+    if (r.name === 'usr/share/doc/wazuh-agent/copyright' && !wazuhCopyright) wazuhCopyright = dataOf(r);
     if (LEGACY_AGENT_UNIT_PATHS.has(r.name)) continue;
     if (r.name === AGENT_UNIT_NAME) continue;
     if (/^var\/ossec\/packages_files\/.*\/wazuh-agent\.service$/.test(r.name)) {
@@ -333,6 +384,7 @@ function rebrandAgentService(text) {
   const mbDataName = findDataMember(mbAr);
   const mbData = await decompressMember(mbDataName, mbAr[mbDataName]);
   let mbRecs = splitTar(mbData);
+  let mbDocs = pickMetricbeatDocs(mbRecs);
 
   // 3) Swap the metricbeat ELF binary with the real one for the target arch
   let swappedArch = null;
@@ -341,6 +393,8 @@ function rebrandAgentService(text) {
     const adName = findDataMember(ad);
     const adTar = await decompressMember(adName, ad[adName]);
     const adRecs = splitTar(adTar);
+    const adDocs = pickMetricbeatDocs(adRecs);
+    mbDocs = { license: mbDocs.license || adDocs.license, notice: mbDocs.notice || adDocs.notice };
     let bin = null;
     for (const cand of ARCH_BIN_CANDIDATES) {
       bin = adRecs.find((r) => r.name === cand);
@@ -377,14 +431,51 @@ function rebrandAgentService(text) {
     console.warn('WARN: template not found:', ymlTpl, '- Metricbeat config left as shipped');
   }
 
+  // 3c) Upstream Metricbeat license docs: prefer the official Elastic package
+  //     (--mb-archdeb is an official arm64 deb; for native amd64 pass
+  //     --mb-official <official metricbeat-oss deb>) if the base lacks them.
+  if (MB_OFFICIAL) {
+    const od = arParse(fs.readFileSync(MB_OFFICIAL));
+    const odName = findDataMember(od);
+    const odTar = await decompressMember(odName, od[odName]);
+    const odDocs = pickMetricbeatDocs(splitTar(odTar));
+    mbDocs = { license: mbDocs.license || odDocs.license, notice: mbDocs.notice || odDocs.notice };
+  }
+  if (!mbDocs.license || !mbDocs.notice) {
+    throw new Error('Metricbeat LICENSE/NOTICE not found; pass --mb-official <official metricbeat-oss deb>');
+  }
+
+  // 3d) License/notice docs (compliance). Upstream copyright/license notices
+  //     stay inside package docs; UI and systemd unit stay UniShield360-branded.
+  const licDir = path.join(__dirname, 'licenses');
+  const readLic = (f) => {
+    const p = path.join(licDir, f);
+    if (!fs.existsSync(p)) throw new Error('missing license template: ' + p);
+    return fs.readFileSync(p);
+  };
+  const docRecs = [
+    makeTarDir('usr/share/licenses', 0o755),
+    makeTarDir(LIC_DIR, 0o755),
+    makeTarDir(DOC_DIR, 0o755),
+    makeTarRecord(DOC_DIR + '/copyright', readLic('deb-copyright.txt'), 0o644),
+    makeTarRecord(LIC_DIR + '/LICENSE-Wazuh-GPLv2', readLic('wazuh-LICENSE.txt'), 0o644),
+    makeTarRecord(LIC_DIR + '/LICENSE-Apache-2.0', readLic('Apache-2.0.txt'), 0o644),
+    makeTarRecord(LIC_DIR + '/THIRD-PARTY-NOTICES', readLic('THIRD-PARTY-NOTICES.txt'), 0o644),
+    makeTarRecord(LIC_DIR + '/NOTICE-Metricbeat', mbDocs.notice, 0o644),
+    makeTarRecord(LIC_DIR + '/LICENSE-Metricbeat-Apache-2.0', mbDocs.license, 0o644)
+  ];
+  if (wazuhCopyright) docRecs.push(makeTarRecord(LIC_DIR + '/Wazuh-copyright', wazuhCopyright, 0o644));
+
   // 4) Combined data.tar
   const combinedData = Buffer.concat([
     ...agentRecs.map((r) => r.bytes),
     ...mbRecs.map((r) => r.bytes),
+    ...docRecs.map((r) => r.bytes),
     Buffer.alloc(1024)
   ]);
 
-  // 5) Control from the reference combined deb, patch Architecture
+  // 5) Control: normalize identity/version/description from the reference deb
+  //    (normally the original official wazuh-agent package, unpatched).
   const ctlAr = arParse(fs.readFileSync(CONTROL));
   const ctlName = findControlMember(ctlAr);
   const ctlTar = await decompressMember(ctlName, ctlAr[ctlName]);
@@ -392,7 +483,23 @@ function rebrandAgentService(text) {
   const ctlRec = ctlRecs.find((r) => r.name === 'control');
   if (!ctlRec) throw new Error('control file not found in ' + CONTROL);
   let controlTxt = dataOf(ctlRec).toString('utf8');
-  controlTxt = controlTxt.replace(/^Architecture:.*$/m, 'Architecture: ' + ARCH);
+  controlTxt = setControlField(controlTxt, 'Package', PKG_NAME);
+  controlTxt = setControlField(controlTxt, 'Version', VERSION);
+  controlTxt = setControlField(controlTxt, 'Architecture', ARCH);
+  controlTxt = setControlField(controlTxt, 'Maintainer', 'Unishield 360 <support@unishield360.com>');
+  controlTxt = setControlField(controlTxt, 'Homepage', 'https://www.unishield360.com');
+  controlTxt = setControlField(controlTxt, 'Section', 'admin');
+  controlTxt = setControlField(controlTxt, 'Priority', 'optional');
+  let deps = ((controlTxt.match(/^Depends:.*$/m) || [''])[0]).replace(/^Depends:\s*/, '').trim();
+  if (deps && !/\blsb-release\b/.test(deps)) deps += ', lsb-release';
+  if (deps) controlTxt = setControlField(controlTxt, 'Depends', deps);
+  controlTxt = setControlField(controlTxt, 'Conflicts', 'ossec-hids, ossec-hids-agent, wazuh-api, wazuh-manager, wazuh-agent, metricbeat, unishield-agent, unishield-metric-agent');
+  controlTxt = setControlField(controlTxt, 'Replaces', 'wazuh-agent, unishield-agent, unishield-metric-agent');
+  controlTxt = setControlField(controlTxt, 'Description',
+    'UniShield360 Combined Agent (Wazuh agent + Metricbeat 7.10.2)\n' +
+    ' Installs both the UniShield360 security agent and the Metricbeat 7.10.2\n' +
+    ' performance metrics shipper in a single package. Both services auto-start:\n' +
+    ' unishield-agent and unishield-metric-agent. Metrics output: Logstash.');
   const newCtlRec = rebuildRecord(ctlRec, Buffer.from(controlTxt, 'utf8'));
 
   // 5a) Rebrand the agent service name in all maintainer scripts
@@ -429,6 +536,8 @@ function rebrandAgentService(text) {
         '    systemctl stop wazuh-agent >/dev/null 2>&1 || true\n' +
         '    systemctl enable unishield-agent >/dev/null 2>&1 || true\n' +
         '    systemctl start unishield-agent >/dev/null 2>&1 || true\n' +
+        '    systemctl enable unishield-metric-agent >/dev/null 2>&1 || true\n' +
+        '    systemctl start unishield-metric-agent >/dev/null 2>&1 || true\n' +
         'fi\n';
       const lastExit = pi.search(/\nexit 0\s*$/);
       if (lastExit !== -1) {
@@ -472,9 +581,20 @@ function rebrandAgentService(text) {
   const chkAgentUnit = chkData.find((r) => r.name === AGENT_UNIT_NAME);
   const legacyUnits = chkData.filter((r) => LEGACY_AGENT_UNIT_PATHS.has(r.name)).map((r) => r.name);
   const chkPostTxt = chkPost ? dataOf(chkPost).toString('utf8') : '';
+  const ctlTxt = dataOf(ctl).toString('utf8');
+  const field = (n) => (ctlTxt.match(new RegExp('^' + n + ':.*$', 'm')) || ['?'])[0].replace(new RegExp('^' + n + ':\\s*'), '');
+  const licRecsChk = chkData.filter((r) => r.name.startsWith(LIC_DIR + '/'));
+  const requiredLicFiles = ['LICENSE-Wazuh-GPLv2', 'LICENSE-Apache-2.0', 'NOTICE-Metricbeat', 'THIRD-PARTY-NOTICES'];
+  const missingDocs = requiredLicFiles.filter((n) => !licRecsChk.some((r) => r.name === LIC_DIR + '/' + n));
+  if (!chkData.some((r) => r.name === DOC_DIR + '/copyright')) missingDocs.push('copyright');
   console.log('OUT:', OUT, 'size=' + deb.length);
-  console.log('control Architecture:', (dataOf(ctl).toString('utf8').match(/^Architecture:.*$/m) || ['?'])[0]);
-  console.log('data entries:', chkData.length, '(agent ' + agentRecs.length + ' + mb ' + mbRecs.length + ')');
+  console.log('control Package:', field('Package'), '| Version:', field('Version'), '| Architecture:', field('Architecture'));
+  console.log('license files (' + LIC_DIR + '):', licRecsChk.filter((r) => r.type !== '5').length, '| copyright:', chkData.some((r) => r.name === DOC_DIR + '/copyright') ? 'yes' : 'NO', '| missing:', missingDocs.length ? missingDocs.join(',') : 'none', '| upstream Wazuh copyright:', !!wazuhCopyright ? 'yes' : 'no');
+  if (missingDocs.length) {
+    console.error('ERROR: missing license docs in package: ' + missingDocs.join(', '));
+    process.exitCode = 1;
+  }
+  console.log('data entries:', chkData.length, '(agent ' + agentRecs.length + ' + mb ' + mbRecs.length + ' + docs ' + docRecs.length + ')');
   console.log('agent binary:', ossec ? ossec.name + ' (' + elfMachine(dataOf(ossec)) + ')' : 'MISSING');
   console.log('metricbeat binary:', mbBin ? mbBin.name + ' (' + elfMachine(dataOf(mbBin)) + ', ' + mbBin.size + ' bytes)' : 'MISSING');
   console.log('agent service unit:', chkAgentUnit ? chkAgentUnit.name : 'MISSING(!)', '| legacy unit files:', legacyUnits.length ? legacyUnits.join(',') : 'none', '| rebranded template:', rebrandedTpl, '| scripts:', rebrandedScripts);

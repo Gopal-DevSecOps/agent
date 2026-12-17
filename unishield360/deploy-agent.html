@@ -257,9 +257,7 @@
       <select id="packageSelect">
         <option value="agent">Agent Only</option>
         <option value="metricbeat-7102">Metricbeat Only 7.10.2</option>
-        <option value="metricbeat-8104">Metricbeat Only 8.10.4</option>
         <option value="combined-7102">Combined - Agent + Metricbeat 7.10.2</option>
-        <option value="combined-8104">Combined - Agent + Metricbeat 8.10.4</option>
       </select>
     </div>
   </div>
@@ -350,6 +348,10 @@
   <div id="noteBox" class="note-box"></div>
   <a class="btn-download" id="downloadBtn" href="#" onclick="return buildPreconfiguredExe();" style="display:none">Download pre-configured .exe</a>
   <a class="btn-download" id="downloadShBtn" href="#" onclick="return downloadInstallSh();" style="display:none">Download install.sh</a>
+  <a class="btn-download" id="downloadPs1Btn" href="#" onclick="return downloadInstallPs1();" style="display:none">Download install.ps1</a>
+  <p class="hint" style="margin-top:12px;">
+    <a href="licenses.html" target="_blank" rel="noopener" style="color:var(--color-accent,#4da3ff);">Open-source licenses &amp; source code notices</a>
+  </p>
 </div>
 
 <script>
@@ -359,7 +361,8 @@ var PAGE_DIR  = window.location.pathname.replace(/[^/]*$/, "");         // folde
 var MY_BASE   = ORIGIN + PAGE_DIR + "downloads";                       // Unishield 360 (built from our source)
 var WAZUH_BASE = "https://packages.wazuh.com/4.x";                  // Official Wazuh prebuilt packages
 
-// Installer platforms (8 options) and package types (5 options).
+// Installer platforms (7 options) and package types (3 options; Metricbeat 8.10.4
+// is withheld from distribution pending Elastic License 2.0 / SSPL review).
 var PLATFORMS = {
   "rpm-amd64":   { label: "RPM amd64",   os: "Linux",   cls: "linux",   badge: "R", arch: "amd64 / x86_64" },
   "rpm-aarch64": { label: "RPM aarch64", os: "Linux",   cls: "linux",   badge: "R", arch: "aarch64 / arm64" },
@@ -373,9 +376,7 @@ var PLATFORMS = {
 var PACKAGE_TYPES = [
   { id: "agent",            label: "Agent Only" },
   { id: "metricbeat-7102",  label: "Metricbeat Only 7.10.2", mbver: "7.10.2" },
-  { id: "metricbeat-8104",  label: "Metricbeat Only 8.10.4", mbver: "8.10.4" },
-  { id: "combined-7102",    label: "Combined - Agent + Metricbeat 7.10.2", mbver: "7.10.2" },
-  { id: "combined-8104",    label: "Combined - Agent + Metricbeat 8.10.4", mbver: "8.10.4" }
+  { id: "combined-7102",    label: "Combined - Agent + Metricbeat 7.10.2", mbver: "7.10.2" }
 ];
 
 // Package matrix: key = "<platform>|<packageType>". Missing keys mean that
@@ -385,7 +386,6 @@ var MATRIX = {
   // ===== RPM amd64 =====
   "rpm-amd64|agent": { base: MY_BASE, file: "unishield-agent-4.14.7-1.x86_64.rpm", install: "rpm", desc: "Security agent only (no metrics).", includes: AGENT_INC, services: ["wazuh-agent"] },
   "rpm-amd64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent-7.10.2-1.x86_64.rpm", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
-  "rpm-amd64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent-8.10.4-1.x86_64.rpm", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
   "rpm-amd64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm", install: "rpm-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
   // ===== RPM aarch64 =====
   "rpm-aarch64|agent": { base: WAZUH_BASE, file: "yum/wazuh-agent-4.14.7-1.aarch64.rpm", install: "rpm", desc: "Security agent only, for ARM64 devices.", includes: ["UniShield360 Agent 4.14.7 (aarch64)"], services: ["wazuh-agent"] },
@@ -393,9 +393,7 @@ var MATRIX = {
   // ===== DEB amd64 =====
   "deb-amd64|agent": { base: MY_BASE, file: "unishield-agent_4.14.7-1_amd64.deb", install: "deb", desc: "Security agent only (no metrics).", includes: AGENT_INC, services: ["wazuh-agent"] },
   "deb-amd64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent_7.10.2-1_amd64.deb", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-metric-agent"] },
-  "deb-amd64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent_8.10.4-1_amd64.deb", install: "metricbeat-linux", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-metric-agent"] },
   "deb-amd64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
-  "deb-amd64|combined-8104": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package. Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
   // ===== DEB aarch64 =====
   "deb-aarch64|agent": { base: WAZUH_BASE, file: "apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.7-1_arm64.deb", install: "deb", desc: "Security agent only, for ARM64 devices.", includes: ["UniShield360 Agent 4.14.7 (arm64)"], services: ["wazuh-agent"] },
   "deb-aarch64|combined-7102": { base: MY_BASE, file: "unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb", install: "deb-combined", desc: "Full security agent with performance metrics in one package (ARM64). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7 (arm64)", "Metricbeat 7.10.2 (Logstash output)"], services: ["unishield-agent", "unishield-metric-agent"] },
@@ -403,9 +401,7 @@ var MATRIX = {
   //      32-bit build exists — both old options pointed at the same file) =====
   "msi-64|agent": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", install: "msi", desc: "Security agent only.", includes: AGENT_INC, services: ["WazuhSvc"] },
   "msi-64|metricbeat-7102": { base: MY_BASE, file: "unishield-metric-agent-7.10.2.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 7.10.2 (Logstash output)"], services: ["metricbeat"] },
-  "msi-64|metricbeat-8104": { base: MY_BASE, file: "unishield-metric-agent-8.10.4.exe", install: "metricbeat", desc: "Performance metrics only, no security agent. Output: Logstash.", includes: ["Metricbeat 8.10.4 (Logstash output)"], services: ["metricbeat"] },
   "msi-64|combined-7102": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", mbFile: "unishield-metric-agent-7.10.2.exe", install: "msi", desc: "Full security agent with performance metrics (agent + Metricbeat 7.10.2 installers). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 7.10.2 (Logstash output)"], services: ["WazuhSvc", "metricbeat"] },
-  "msi-64|combined-8104": { base: MY_BASE, file: "unishield-agent-4.14.7.exe", mbFile: "unishield-metric-agent-8.10.4.exe", install: "msi", desc: "Full security agent with performance metrics (agent + Metricbeat 8.10.4 installers). Output: Logstash.", includes: ["UniShield360 Agent 4.14.7", "Metricbeat 8.10.4 (Logstash output)"], services: ["WazuhSvc", "metricbeat"] },
   // ===== macOS Intel =====
   "macos-intel|agent": { base: WAZUH_BASE, file: "macos/wazuh-agent-4.14.7-1.intel64.pkg", install: "pkg", desc: "Security agent only, for Intel Macs.", includes: AGENT_INC, services: ["wazuh-agent"] },
   // ===== macOS Apple Silicon =====
@@ -920,14 +916,20 @@ function buildCommand() {
   return "# ERROR: no install script for platform/package '" + p.id + "'";
 }
 
-// Linux platforms get a one-line install command: the portal serves
-// /install.sh?... with the current form values baked into the generated script.
+// Linux and Windows platforms get a one-line install command: the portal serves
+// /install.sh?... or /install.ps1?... with the current form values baked into
+// the generated script.
 function isLinuxPlatform() {
   var platform = document.getElementById("platformSelect").value;
   return /^(rpm|deb)-/.test(platform);
 }
 
-function buildOneLiner() {
+function isWindowsPlatform() {
+  var platform = document.getElementById("platformSelect").value;
+  return platform === "msi-64";
+}
+
+function buildInstallQuery() {
   var ip = document.getElementById("serverIp").value.trim();
   var pkgType = document.getElementById("packageSelect").value;
   var q = [];
@@ -944,8 +946,18 @@ function buildOneLiner() {
   add("ls", getLsHost(ip));
   add("pkg", pkgType);
   if (fimDirs.length) add("fim", fimDirs.join(","));
-  var url = ORIGIN + PAGE_DIR + "install.sh?" + q.join("&");
+  return q.join("&");
+}
+
+function buildOneLiner() {
+  var url = ORIGIN + PAGE_DIR + "install.sh?" + buildInstallQuery();
   return "curl -k -o u360-install.sh '" + url + "' && sudo bash u360-install.sh";
+}
+
+// Works from cmd.exe and Windows PowerShell 5.1 (no && operator, no $-expansion).
+function buildWindowsOneLiner() {
+  var url = ORIGIN + PAGE_DIR + "install.ps1?" + buildInstallQuery();
+  return 'powershell -NoProfile -ExecutionPolicy Bypass -Command "curl.exe -sk -o u360-install.ps1 \'' + url + '\'; .\\u360-install.ps1"';
 }
 
 function downloadInstallSh() {
@@ -953,6 +965,14 @@ function downloadInstallSh() {
   if (!ip) { alert("Enter a server address first"); return false; }
   var blob = new Blob([buildCommand() + "\n"], { type: "text/x-shellscript" });
   downloadBlobFile("u360-install.sh", blob);
+  return false;
+}
+
+function downloadInstallPs1() {
+  var ip = document.getElementById("serverIp").value.trim();
+  if (!ip) { alert("Enter a server address first"); return false; }
+  var blob = new Blob([buildCommand().replace(/\r?\n/g, "\r\n") + "\r\n"], { type: "text/plain" });
+  downloadBlobFile("u360-install.ps1", blob);
   return false;
 }
 
@@ -996,10 +1016,13 @@ function renderAll() {
     if (lsEl && ipNow) lsEl.value = ipNow + ":5044";
   }
   var linux = isLinuxPlatform();
-  var cmd = linux ? buildOneLiner() : buildCommand();
+  var win = isWindowsPlatform();
+  var cmd = linux ? buildOneLiner() : (win ? buildWindowsOneLiner() : buildCommand());
   document.getElementById("cmdOut").textContent = cmd;
   var shBtn = document.getElementById("downloadShBtn");
   if (shBtn) shBtn.style.display = linux ? "" : "none";
+  var psBtn = document.getElementById("downloadPs1Btn");
+  if (psBtn) psBtn.style.display = win ? "" : "none";
   var ip = document.getElementById("serverIp").value.trim();
   var nb = document.getElementById("noteBox");
   if (!ip) { nb.textContent = "Enter a server address to generate the install command."; nb.style.display = ""; return; }
@@ -1034,6 +1057,10 @@ function buildPreconfiguredExe() {
   var script = buildCommand();
   var safeIp = ip.replace(/[^A-Za-z0-9._-]/g, "_");
   var name = "unishield-setup-" + p.id + "-" + safeIp + ".exe";
+  // Combined packages bundle BOTH installers (agent + Metricbeat) so the exe
+  // is fully offline and the Metricbeat install step can find its exe.
+  var packages = [p.file];
+  if (p.mbFile) packages.push(p.mbFile);
   var nb = document.getElementById("noteBox");
   var btn = document.getElementById("downloadBtn");
   var old = btn ? btn.textContent : "";
@@ -1043,7 +1070,7 @@ function buildPreconfiguredExe() {
   fetch("/api/build-exe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ script: script, name: name, package: p.file })
+    body: JSON.stringify({ script: script, name: name, package: p.file, packages: packages })
   }).then(function(res){
     if (!res.ok) {
       return res.text().then(function(t){ throw new Error(t || ("HTTP " + res.status)); });

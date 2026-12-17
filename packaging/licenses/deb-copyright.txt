@@ -1,0 +1,37 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: wazuh-agent
+Upstream-Contact: support@unishield360.com
+Source: https://github.com/wazuh/wazuh
+Comment: Combined package containing Wazuh Agent 4.14.7 (GPLv2 with OpenSSL
+ exception) and Metricbeat OSS 7.10.2 (Apache-2.0). Metricbeat upstream:
+ https://github.com/elastic/beats . UniShield360 modifications and the written
+ source offer are described in THIRD-PARTY-NOTICES.
+
+Files: *
+Copyright: 2015 Wazuh Inc.
+           2003-2013 Trend Micro, Inc.
+           Elasticsearch B.V. and contributors
+License: GPL-2+ and Apache-2.0
+
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify it under
+ the terms of the GNU General Public License (version 2) as published by the
+ Free Software Foundation. Certain source files permit linking with OpenSSL
+ under the conditions in the Wazuh LICENSE file.
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in /usr/share/common-licenses/GPL-2. The Wazuh license
+ text (including the OpenSSL exception) is shipped as LICENSE-Wazuh-GPLv2.
+
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ use this work except in compliance with the License. You may obtain a copy of
+ the License at http://www.apache.org/licenses/LICENSE-2.0 . Unless required by
+ applicable law or agreed to in writing, software distributed under the
+ License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS
+ OF ANY KIND, either express or implied. See the License for the specific
+ language governing permissions and limitations under the License. The full
+ license text is shipped as LICENSE-Apache-2.0.
+
+Files: debian/*
+Copyright: 2026 UniShield360
+License: GPL-2+ and Apache-2.0

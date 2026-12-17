@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UniShield360 Agent — Open-Source Licenses &amp; Notices</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b1220; --card:#111b2e; --text:#e6edf7; --muted:#9fb0c9; --accent:#4da3ff; --border:#22314d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 28px 0 10px; color: var(--accent); }
+  p, li { color: var(--text); }
+  .muted { color: var(--muted); }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px 18px; margin:12px 0; }
+  table { width:100%; border-collapse: collapse; margin:10px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  a { color: var(--accent); }
+  code { background:#0a1425; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>UniShield360 Agent — Open-Source Licenses &amp; Notices</h1>
+  <p class="muted">Third-party components bundled in the UniShield360 combined agent packages, and how to obtain their source code.</p>
+
+  <h2>Bundled components</h2>
+  <table>
+    <thead><tr><th>Component</th><th>Version</th><th>License</th><th>Copyright</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Wazuh Agent</td>
+        <td>4.14.7</td>
+        <td>GNU General Public License v2 with OpenSSL exception</td>
+        <td>Portions &copy; 2015 Wazuh Inc.; based on work &copy; 2003&ndash;2013 Trend Micro, Inc.</td>
+      </tr>
+      <tr>
+        <td>Metricbeat OSS</td>
+        <td>7.10.2</td>
+        <td>Apache License, Version 2.0</td>
+        <td>&copy; Elasticsearch B.V. and contributors</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="muted">Only the Metricbeat OSS 7.10.2 (Apache-2.0) variant is currently distributed. Metricbeat 8.10.4 artifacts are withheld pending license review.</p>
+
+  <div class="card">
+    <h2 style="margin-top:0">Source code</h2>
+    <ul>
+      <li>Wazuh 4.14.7 source: <a href="https://github.com/wazuh/wazuh/tree/v4.14.7" target="_blank" rel="noopener">github.com/wazuh/wazuh/tree/v4.14.7</a> (official packages: <a href="https://packages.wazuh.com/4.x/" target="_blank" rel="noopener">packages.wazuh.com/4.x</a>)</li>
+      <li>Metricbeat OSS 7.10.2 source: <a href="https://github.com/elastic/beats/tree/v7.10.2" target="_blank" rel="noopener">github.com/elastic/beats/tree/v7.10.2</a></li>
+      <li>UniShield360 packaging/build changes: <code>scripts used to control compilation and installation</code> and the modifications described below are included in the written source offer.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Written offer for source code (GPLv2 section 3(b))</h2>
+    <p>For a period of three (3) years from the date of distribution, UniShield360 offers, to any third party, a complete machine-readable copy of the corresponding source code for the Wazuh components distributed in its packages (including the scripts used to control compilation and installation and the modifications listed below), for a charge no more than the cost of physically performing source distribution.</p>
+    <p>Requests: <a href="mailto:support@unishield360.com">support@unishield360.com</a></p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Modifications by UniShield360 (2026-12-17)</h2>
+    <ul>
+      <li>Wazuh agent systemd unit renamed to <code>unishield-agent.service</code> (Description: &ldquo;UniShield360 Agent&rdquo;); stock <code>wazuh-agent.service</code> and SysV init script removed; inherited maintainer scripts and internal agent templates updated to the new unit name.</li>
+      <li>Metricbeat installed under <code>/usr/share/metricbeat-oss</code> with a replacement configuration template that outputs to Logstash over TLS and contains no embedded credentials.</li>
+      <li>Packaging scripts and install/uninstall helpers rewritten for the UniShield360 combined package layout.</li>
+    </ul>
+    <p class="muted">Modified files remain under the licenses of their respective upstream projects.</p>
+  </div>
+
+  <h2>License texts in the package</h2>
+  <p>Installed packages include the complete notices under <code>/usr/share/licenses/unishield-agent-combined/</code> (RPM <code>%license</code> files; DEB full texts) and the Debian summary at <code>/usr/share/doc/unishield-agent-combined/copyright</code>: <code>LICENSE-Wazuh-GPLv2</code>, <code>LICENSE-Apache-2.0</code>, <code>LICENSE-Metricbeat-Apache-2.0</code>, <code>NOTICE-Metricbeat</code>, <code>Wazuh-copyright</code>, <code>THIRD-PARTY-NOTICES</code> and <code>copyright</code>. Metricbeat-only packages ship the same Apache-2.0 texts under <code>/usr/share/licenses/unishield-metric-agent/</code>.</p>
+  <p class="muted">Also available upstream:
+    <a href="https://github.com/wazuh/wazuh/blob/v4.14.7/LICENSE" target="_blank" rel="noopener">Wazuh LICENSE (GPLv2 + OpenSSL exception)</a> &middot;
+    <a href="https://www.apache.org/licenses/LICENSE-2.0.txt" target="_blank" rel="noopener">Apache License 2.0</a>
+  </p>
+
+  <p class="muted" style="margin-top:24px;"><a href="deploy-agent.html">&larr; Back to deploy portal</a></p>
+</main>
+</body>
+</html>

@@ -45,9 +45,7 @@ if command -v apt-get >/dev/null 2>&1; then
     "agent|x86_64")           PKG_FILE="unishield-agent_4.14.7-1_amd64.deb"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
     "agent|aarch64")          PKG_FILE="wazuh-agent_4.14.7-1_arm64.deb"; PKG_URL="$WAZUH_BASE/apt/pool/main/w/wazuh-agent/$PKG_FILE" ;;
     "metricbeat-7102|x86_64") PKG_FILE="unishield-metric-agent_7.10.2-1_amd64.deb"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
-    "metricbeat-8104|x86_64") PKG_FILE="unishield-metric-agent_8.10.4-1_amd64.deb"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
     "combined-7102|x86_64")   PKG_FILE="unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
-    "combined-8104|x86_64")   PKG_FILE="unishield-agent-combined_4.14.7+8.10.4-1_amd64.deb"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
     "combined-7102|aarch64")  PKG_FILE="unishield-agent-combined_4.14.7+7.10.2-1_arm64.deb"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
   esac
 else
@@ -55,7 +53,6 @@ else
     "agent|x86_64")           PKG_FILE="unishield-agent-4.14.7-1.x86_64.rpm"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
     "agent|aarch64")          PKG_FILE="wazuh-agent-4.14.7-1.aarch64.rpm"; PKG_URL="$WAZUH_BASE/yum/$PKG_FILE" ;;
     "metricbeat-7102|x86_64") PKG_FILE="unishield-metric-agent-7.10.2-1.x86_64.rpm"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
-    "metricbeat-8104|x86_64") PKG_FILE="unishield-metric-agent-8.10.4-1.x86_64.rpm"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
     "combined-7102|x86_64")   PKG_FILE="unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
     "combined-7102|aarch64")  PKG_FILE="unishield-agent-combined-4.14.7+7.10.2-1.aarch64.rpm"; PKG_URL="$DOWNLOADS_BASE/$PKG_FILE" ;;
   esac

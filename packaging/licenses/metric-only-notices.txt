@@ -1,0 +1,31 @@
+UniShield360 Metric Agent — Third-Party Notices
+================================================
+
+This package (unishield-metric-agent) bundles the following open-source
+component:
+
+Metricbeat OSS 7.10.2
+  License: Apache License, Version 2.0 (see LICENSE-Apache-2.0 and the
+           upstream Metricbeat LICENSE/NOTICE files).
+  Copyright: Elasticsearch B.V. and contributors.
+  Source code:
+    https://github.com/elastic/beats/tree/v7.10.2
+  Official packages:
+    https://artifacts.elastic.co/downloads/beats/metricbeat/
+
+Modifications by UniShield360 (2026-12-17)
+------------------------------------------
+  - Metricbeat is installed under /usr/share/metricbeat-oss with a replacement
+    configuration template (Logstash output over TLS, no embedded credentials).
+  - Packaging scripts and service unit were rewritten for the UniShield360
+    metric agent. Modified files remain under the Apache License 2.0.
+
+Full license texts
+------------------
+Full texts are installed under /usr/share/licenses/unishield-metric-agent/;
+the Debian-style summary is /usr/share/doc/unishield-metric-agent/copyright:
+  - LICENSE-Apache-2.0
+  - LICENSE-Metricbeat-Apache-2.0
+  - NOTICE-Metricbeat
+  - THIRD-PARTY-NOTICES
+  - copyright
