@@ -133,9 +133,15 @@ function bundleScript(script, pkgs) {
   return pre + "\r\n" + s + post;
 }
 
+// NSIS `File` needs native backslash paths; a forward-slash path containing a
+// space is silently rejected ("no files found"). Escape `$` for NSIS strings.
+function nsiSourcePath(p) {
+  return String(p).split("$").join("$$");
+}
+
 function buildNsi(outPath, scriptPath, pkgs) {
   const list = (Array.isArray(pkgs) ? pkgs : (pkgs ? [pkgs] : [])).filter(function (p) { return p && p.path && p.name; });
-  const sp = scriptPath.replace(/\\/g, "/");
+  const sp = nsiSourcePath(scriptPath);
   const op = outPath.replace(/\\/g, "/");
   const lines = [
     "SetCompressor zlib",
@@ -153,7 +159,7 @@ function buildNsi(outPath, scriptPath, pkgs) {
     '  SetOutPath "$TEMP\\u360setup"'
   ];
   for (const pkg of list) {
-    const pp = pkg.path.replace(/\\/g, "/");
+    const pp = nsiSourcePath(pkg.path);
     lines.push('  File /oname=' + pkg.name + ' "' + pp + '"');
   }
   lines.push('  File /oname=u360install.ps1 "' + sp + '"');
