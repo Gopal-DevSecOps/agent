@@ -435,10 +435,13 @@ Repro script: [`scripts/auditd-use-cases.sh`](../scripts/auditd-use-cases.sh)
   not NOPASSWD/timestamp expires (#51); use-case local slice false-FAILed after
   audit.log rotation, fixed by inode/size rotation detection in script; Rocky
   `root` SSH login is rejected (use `rocky` + sudo).
-- 2026-12-20: Confirmed portal RPM artifacts (`x86_64` + `aarch64`) are still
-  old packaging: `License: Proprietary` and only `wazuh-agent.service`; logged
-  as issue #53 (installer/uninstaller handle the legacy unit; rebuild + portal
-  upload pending).
+- 2026-12-20: Rebuilt both combined RPMs with `packaging/build-rpm.sh` in a
+  CentOS Stream 9 builder container: x86_64 29,516,920 bytes, aarch64
+  27,441,424 bytes; self-verify shows `License: GPLv2+ and ASL 2.0`, only
+  `/usr/lib/systemd/system/unishield-agent.service`, and all license docs.
+  Local portal (`100.85.19.10:3096`) now serves these sizes live; issue #53
+  packaging side fixed, existing RPM hosts still run old pre-rebuild package
+  until reinstall/upgrade.
 - Next: actual runtime auditd verification on remaining OS/arch VMs when access
   is available (arm64 Ubuntu/Rocky/RHEL/CentOS/SLES, Kali); fix UBI public repo
   `audit` package limitation on real RHEL; add manager-side rules for keys
