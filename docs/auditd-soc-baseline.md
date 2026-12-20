@@ -293,6 +293,8 @@ loaded watch because their only path is absent on this host. `/etc/anacrontab`
 (cron_change) and `/etc/bashrc` (shell_config) are also absent, but those keys
 still fired through their other paths. Loaded baseline rules: 42 = 38 watches +
 4 syscall rules. Non-alerting keys are the manager-side detection gap in #46.
+Repro script: [`scripts/auditd-use-cases.sh`](../scripts/auditd-use-cases.sh)
+(safe actions, cleanup trap, PASS/FAIL on active keys).
 
 ## 7. Work log
 

@@ -228,6 +228,9 @@ Expected after a healthy install:
 - `ossec audit localfile` count is exactly `1`.
 - No `-e 2` line exists in the rules file.
 
+Repro suite for all active key/rule simulations (safe, self-cleaning):
+`sudo bash scripts/auditd-use-cases.sh`.
+
 ---
 
 ## 9. Environment note
