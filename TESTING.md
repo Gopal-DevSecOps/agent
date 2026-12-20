@@ -440,6 +440,8 @@ full log: [`docs/auditd-soc-baseline.md`](./docs/auditd-soc-baseline.md).
 | Docker Debian 12 amd64 (`u360-d12-audit`) | combined DEB + apt auditd 3.0.9 | `109 u360-audit-deb12` | ✅ PASS (config) — auditd installed, rules file written, localfile 1, agent connected; Docker runtime blocked |
 | Docker Debian 13 amd64 (`u360-d13-audit`) | combined DEB + apt auditd 4.0.2 | `110 u360-audit-deb13` | ✅ PASS (config) — auditd installed, rules file written, localfile 1, agent connected; Docker runtime blocked |
 | Docker Rocky 9 amd64 (`u360-r9-audit`) | combined RPM + dnf audit 3.1.5 | `111 u360-audit-r9` | ✅ PASS (config) — combined RPM + audit installed, rules file written, localfile 1, agent connected; Docker runtime blocked |
+| Docker uninstall test Debian 13 (`u360-d13-audit`) | `uninstall-all-agents.sh` over installed baseline | n/a | ✅ PASS — `apt-get purge` removed `auditd` + `unishield-agent-combined`; rules file, backup, files, users removed; no target packages remain |
+| Docker uninstall test Rocky 9 (`u360-r9-audit`) | `uninstall-all-agents.sh` over installed baseline | n/a | ✅ PASS — `dnf remove` removed `audit` + `unishield-agent-combined`; rules file/backup/files/users removed; no target packages remain |
 
 **Docker note:** `auditctl`/`auditd` cannot access the kernel audit netlink in
 Docker Desktop even with `--privileged`; all four containers showed
@@ -537,6 +539,7 @@ Full commands/results: [`docs/2026-12-15-full-matrix-test-report.md`](./docs/202
 | 2026-12-20 | AUDIT | Ubuntu 24.04 AMD64 EC2 + auditd simulation | `ubuntu-amd64` (107) | ✅ PASS | auditd active/enabled 42 rules; OpenSearch alerts identity=16 (100210); archives identity=16, group_mgmt=4, sudoers_change=4, privileged_exec=50; gap #46 |
 | 2026-12-20 | AUDIT | Docker Ubuntu 22.04 / Debian 12 / Debian 13 / Rocky 9 amd64 | `u360-audit-u2204` (108), `u360-audit-deb12` (109), `u360-audit-deb13` (110), `u360-audit-r9` (111) | ✅ PASS (config) | auditd package installed, rules file written, localfile 1, agent/Logstash connected; Docker kernel audit netlink blocked (runtime pending VM) |
 | 2026-12-20 | AUDIT-ACCESS | Rocky x86_64 / Rocky aarch64 / Ubuntu arm64 EC2 | n/a | ⚠️ blocked | timeout / SSH publickey denied / port 22 timeout; runtime setup needs access |
+| 2026-12-20 | UNINSTALL | Docker Debian 13 + Rocky 9 amd64 | n/a | ✅ PASS | `uninstall-all-agents.sh` purged agent + auditd/audit, cleared rules, removed rules file/backup/files/users; summary reports no target packages |
 
 ---
 

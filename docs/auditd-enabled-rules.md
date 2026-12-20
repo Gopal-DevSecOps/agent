@@ -30,8 +30,10 @@ the agent**. The deploy page has no Auditd toggle/checkbox and always sends
 | Service | `systemctl enable --now auditd` |
 | Failure handling | `WARN: ...` and continue; the agent install is not aborted |
 
-The installer does **not** remove auditd on uninstall. It also does not change
-`/etc/audit/auditd.conf`; only the rules file is added.
+The installer does **not** change `/etc/audit/auditd.conf`; only the rules file is
+added. The Linux `unishield360/uninstall-all-agents.sh` script removes the
+baseline rules file/backup, legacy SIEM audit rules, and purges the `auditd`/`audit`
+package as part of a full uninstall.
 
 ---
 
@@ -175,8 +177,8 @@ Simulation counts: alerts `identity=16`; archives `identity=16`, `group_mgmt=4`,
 - Auditd configuration changes (`/etc/audit/auditd.conf` is left as shipped).
 - Custom Wazuh decoder/rule files for audit keys.
 - auditd installation/removal for Metricbeat-only, Windows, or macOS installs.
-- auditd cleanup on uninstall (the existing uninstall script does not remove the
-  rules file or auditd package).
+- auditd is removed only by `uninstall-all-agents.sh`; the installer itself
+  does not remove it.
 
 ---
 

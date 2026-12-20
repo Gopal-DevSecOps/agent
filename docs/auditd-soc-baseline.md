@@ -313,6 +313,12 @@ sudo ausearch -k group_mgmt -ts recent | tail -20
   port 22 timeout; Rocky aarch64 `16.16.123.253` reachable but SSH publickey
   denied; Ubuntu arm64 `13.49.148.179` port 22 timeout. No runtime auditd setup
   possible on those hosts from this workstation without updated access.
+- 2026-12-20: Fixed `unishield360/uninstall-all-agents.sh`: purges `auditd`/`audit`
+  and `unishield-agent-combined`/Wazuh/Metricbeat, clears runtime audit rules
+  (`auditctl -D`), removes `50-unishield360-soc.rules`, legacy `siem-base.rules`,
+  and `/root/auditd-backup`, then verifies no target package/user/unit/files
+  remain. Tested in Docker Debian 13 and Rocky 9 containers: exit 0, `koi target
+  package installed nahi`, wazuh/metricbeat users removed, audit files gone.
 - Next: actual runtime auditd verification on remaining OS/arch VMs when access
   is available (arm64 Ubuntu/Rocky, RHEL/CentOS/SLES/Kali); add manager-side
   rules for non-identity keys (#46), then re-run OpenSearch alert checks.

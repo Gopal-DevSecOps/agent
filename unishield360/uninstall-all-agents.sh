@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # uninstall-all-agents.sh
-# Ek hi script se Linux par sab agents uninstall: Wazuh/UniShield agent + Metricbeat (unishield-metric-agent) + leftovers + wazuh user/group.
+# Ek hi script se Linux par sab agents uninstall: Wazuh/UniShield agent + Metricbeat (unishield-metric-agent) + auditd SOC baseline + leftovers + wazuh user/group.
 # Run:  sudo bash uninstall-all-agents.sh
 # Note: root chahiye; script khud sudo se re-exec ho jaati hai.
 set -uo pipefail
@@ -31,9 +31,25 @@ elif command -v yum   >/dev/null 2>&1; then PKG_MGR=yum
 else PKG_MGR=rpm; fi
 log "package manager: $PKG_MGR"
 
+# ============ 0) AUDITD BASELINE cleanup ============
+log "===== AUDITD ====="
+if command -v auditctl >/dev/null 2>&1; then
+  auditctl -D >>"$LOG" 2>&1 && log "auditctl: runtime rules cleared" || log "auditctl -D warn"
+fi
+for f in /etc/audit/rules.d/50-unishield360-soc.rules /etc/audit/rules.d/siem-base.rules; do
+  [ -f "$f" ] || continue
+  if [ "$f" = "/etc/audit/rules.d/50-unishield360-soc.rules" ] || \
+     grep -qE 'audit-wazuh-|setup-auditd\.sh|UniShield360 SOC' "$f" 2>/dev/null; then
+    rm -f "$f" && log "deleted $f" || log "FAILED $f"
+  fi
+done
+if [ -d /root/auditd-backup ]; then
+  rm -rf /root/auditd-backup && log "deleted /root/auditd-backup" || log "FAILED /root/auditd-backup"
+fi
+
 # ============ 1) SERVICES stop + disable ============
 log "===== SERVICES ====="
-SERVICES="unishield-agent wazuh-agent unishield-metric-agent metricbeat metricbeat-oss ossec ossec-agent WazuhSvc"
+SERVICES="unishield-agent wazuh-agent unishield-metric-agent metricbeat metricbeat-oss ossec ossec-agent WazuhSvc auditd audit-rules"
 for s in $SERVICES; do
   if systemctl is-active --quiet "$s" 2>/dev/null || systemctl is-enabled --quiet "$s" 2>/dev/null; then
     systemctl disable --now "$s" 2>/dev/null && log "disabled+stopped $s" || log "disable fail $s"
@@ -60,7 +76,7 @@ log "===== PACKAGES ====="
 
 installed_pkgs() {
   case "$PKG_MGR" in
-    apt)   dpkg -l 2>/dev/null | awk '/^ii/{print $2}' ;;
+    apt)   dpkg-query -W -f='${db:Status-Status} ${Package}\n' 2>/dev/null | awk '$1=="installed" || $1=="config-files" {print $2}' ;;
     dnf|yum) rpm -qa --qf '%{NAME}\n' 2>/dev/null ;;
     zypper) rpm -qa --qf '%{NAME}\n' 2>/dev/null ;;
     rpm)   rpm -qa --qf '%{NAME}\n' 2>/dev/null ;;
@@ -72,7 +88,7 @@ ALL_PKGS="$(installed_pkgs)"
 for p in $ALL_PKGS; do
   case "$p" in
     unishield-agent|unishield-agent-*|unishield-agent-combined*|unishield-metric-agent*|\
-    wazuh-agent*|wazuh-manager*|metricbeat|metricbeat-oss|ossec)
+    wazuh-agent*|wazuh-manager*|metricbeat*|ossec|ossec-hids*|auditd|audit)
       FOUND_PKGS="$FOUND_PKGS $p" ;;
   esac
 done
@@ -83,7 +99,7 @@ else
   log "removing:$FOUND_PKGS"
   case "$PKG_MGR" in
     apt)
-      apt-get purge -y $FOUND_PKGS >>"$LOG" 2>&1 && log "apt purge OK" || log "apt purge had errors (see log)"
+      DEBIAN_FRONTEND=noninteractive apt-get purge -y $FOUND_PKGS >>"$LOG" 2>&1 && log "apt purge OK" || log "apt purge had errors (see log)"
       apt-get autoremove -y >>"$LOG" 2>&1 || true
       ;;
     dnf)  dnf remove -y $FOUND_PKGS >>"$LOG" 2>&1 && log "dnf remove OK" || log "dnf remove had errors (see log)" ;;
@@ -145,17 +161,19 @@ ALL2="$(installed_pkgs)"
 for p in $ALL2; do
   case "$p" in
     unishield-agent|unishield-agent-*|unishield-agent-combined*|unishield-metric-agent*|\
-    wazuh-agent*|wazuh-manager*|metricbeat|metricbeat-oss|ossec)
+    wazuh-agent*|wazuh-manager*|metricbeat*|ossec|ossec-hids*|auditd|audit)
       REMAIN="$REMAIN $p" ;;
   esac
 done
-if [ -z "${REMAIN// /}" ]; then log "koi agent package installed nahi"; else log "BAKI packages:$REMAIN"; fi
+if [ -z "${REMAIN// /}" ]; then log "koi target package installed nahi"; else log "BAKI packages:$REMAIN"; fi
 log "-- files --"
-for d in /var/ossec /etc/metricbeat /usr/share/metricbeat-oss /var/log/metricbeat; do
+for d in /var/ossec /etc/metricbeat /usr/share/metricbeat-oss /var/log/metricbeat \
+         /etc/audit/rules.d/50-unishield360-soc.rules /root/auditd-backup; do
   [ -e "$d" ] && log "BAKI file: $d"
 done
 log "-- user --"
 id wazuh >/dev/null 2>&1 && log "BAKI user: wazuh" || log "wazuh user: removed"
+id metricbeat >/dev/null 2>&1 && log "BAKI user: metricbeat" || log "metricbeat user: removed"
 log "===== DONE ====="
 echo ""
 echo "Log: $LOG"
