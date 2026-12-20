@@ -168,6 +168,10 @@ Self-verify output (all green):
 | Kali amd64 Docker: combined DEB + apt auditd | Docker build `u360-kali-systemd` | ⚠️ BLOCKED — Kali systemd 262 requires cgroup v2; Docker Desktop cgroup v1 exits 255; independent Docker/systemd-v2 or VM pending |
 | EC2 RHEL 10.3 amd64 (`ec2-3-80-84-144`, agent 118 `Red-Hat-amd64-2`): auditd runtime + full use-case suite | host `ip-172-31-25-234` | ✅ PASS — root cause: `auditctl` came from `audit-rules` while daemon `audit` was missing; installed `audit` 4.2.1, auditd active/enabled, regenerated rules with `readlink -f` (42 rules), duplicate agent name fixed, full suite PASS incl. `startup_change=1`; OpenSearch archives/alerts verified |
 | EC2 RHEL 10.3 aarch64 (`ec2-52-91-19-27`, agent 117 `Red-hat-aarch64`): auditd runtime + full use-case suite | host `ip-172-31-83-212` | ✅ PASS — installed `audit` 4.2.1 via RHUI, auditd active/enabled, 42 rules, full suite PASS; agent connected; OpenSearch archives/alerts verified |
+| EC2 Rocky 9.9 x86_64 (`ec2-13-53-199-219`): uninstall old + fresh install + full use-case suite | host `ip-172-31-1-122`, agent 119 `u360-rocky9-x86` | ✅ PASS — old package/audit removed; fresh combined RPM + audit 3.1.5; auditd active/enabled; 42 rules; full suite PASS; agent connected |
+| EC2 Rocky 9.9 aarch64 (`ec2-13-63-56-21`): uninstall old + fresh install + full use-case suite | host `ip-172-31-15-174`, agent 122 `u360-rocky9-arm` | ✅ PASS — old package/audit removed; fresh combined RPM + audit; auditd active/enabled; 42 rules; full suite PASS; agent connected |
+| EC2 SLES 16.1 amd64 (`ec2-3-133-99-25`): uninstall old + fresh install + auditd | host `ip-172-31-20-27`, agent 121 `u360-sles16-amd64` | ✅ PASS — old package/audit removed; fresh zypper RPM + audit 4.0; auditd active/enabled; 31 rules (absent paths skipped); OpenSearch archives contain all active keys; local script false-FAIL due audit.log rotation fixed in script; sudo timestamp expiry issue #51 |
+| EC2 CentOS Stream 9 amd64 (`ec2-18-224-110-46`): uninstall old + fresh install + full use-case suite | host `ip-172-31-16-78`, agent 120 `u360-centos9-amd64` | ✅ PASS — old package/audit removed; fresh combined RPM + audit 3.1.5; auditd active/enabled; 42 rules; full suite PASS; agent/Logstash connected |
 | EC2 Debian 13 arm64 (us-east-1): runtime auditd baseline + OpenSearch | host `ip-172-31-11-119` (agent 081) | ✅ PASS — auditd active/enabled, 42 rules loaded, legacy `audit-wazuh` rules absent, `50-unishield360-soc.rules` 0640, localfile 1; simulation alerts 8 `identity` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=1` |
 | EC2 Debian 13 amd64 (us-east-1): broken `wazuh-agent` repair + fresh combined install + auditd simulation | host `agent-debian-arm` (agent 112 `debian-amd`) | ✅ PASS — fixed half-installed `wazuh-agent` (dummy `wazuh-control` + non-hidden conffiles placeholder) and purged it; rerun installer exit 0; `unishield-agent`/`unishield-metric-agent`/`auditd` active+enabled; 42 rules loaded; legacy absent; localfile 1; simulation alerts `identity=8` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=19` |
 | EC2 Debian 13 amd64: full auditd use-case suite (all active keys + 4 syscall rules) | host `agent-debian-arm` (agent 112 `debian-amd`) | ✅ PASS — 16 active key groups in archives: identity 35, user_mgmt 4, group_mgmt 5, sudoers_change 4, privileged_exec 129, ssh_config 4, ssh_keys 1, cron_change 11, systemd_change 8, shell_config 6, audit_config 8, system_config 1, kernel_config 5, kernel_module 2, mount_change 2, time_change 1; audit alerts: identity 35 (`100210`), ssh_config 4 (`100211`), user_mgmt 4 (`100212`); 4 absent paths skipped by design (`/etc/rc.local`, `/etc/ld.so.preload`, `/etc/anacrontab`, `/etc/bashrc`) |
@@ -420,6 +424,17 @@ Repro script: [`scripts/auditd-use-cases.sh`](../scripts/auditd-use-cases.sh)
   passed on both hosts; OpenSearch archives contain all active keys and alerts
   fired for identity/user_mgmt/ssh_config. `uninstall-all-agents.sh` now also
   purges `audit-rules*`.
+- 2026-12-20: AWS clean-uninstall/reinstall batch on pending hosts: Rocky 9.9
+  x86_64 (agent 119 `u360-rocky9-x86`), Rocky 9.9 aarch64 (122
+  `u360-rocky9-arm`), SLES 16.1 amd64 (121 `u360-sles16-amd64`), CentOS Stream 9
+  amd64 (120 `u360-centos9-amd64`). `uninstall-all-agents.sh` cleaned each host
+  (dnf/zypper `remove OK`; no target packages/users/files left), then portal
+  `install.sh` with `audit=1` installed fresh and connected each agent. Rocky
+  x86/arm + CentOS full suite PASS (42 rules); SLES 31 rules (absent paths) and
+  OpenSearch archives show all active keys. Findings: SLES `ec2-user` sudo is
+  not NOPASSWD/timestamp expires (#51); use-case local slice false-FAILed after
+  audit.log rotation, fixed by inode/size rotation detection in script; Rocky
+  `root` SSH login is rejected (use `rocky` + sudo).
 - Next: actual runtime auditd verification on remaining OS/arch VMs when access
   is available (arm64 Ubuntu/Rocky/RHEL/CentOS/SLES, Kali); fix UBI public repo
   `audit` package limitation on real RHEL; add manager-side rules for keys

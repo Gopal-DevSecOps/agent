@@ -15,8 +15,10 @@ Last updated: 2026-12-20
 | `ec2-3-80-84-144.compute-1.amazonaws.com` | `3.80.84.144` | us-east-1 | `ec2-user` (sudo) | `agent test different region.pem` | Red Hat Enterprise Linux 10.3 (Coughlan) | x86_64 | `ip-172-31-25-234.ec2.internal` / `172.31.25.234` (Tailscale `100.107.125.50`) | ✅ SSH/sudo OK; agent `118 Red-Hat-amd64-2` connected; installed `audit` 4.2.1; auditd active/enabled 42 rules; full use-case suite PASS |
 | `ec2-52-91-19-27.compute-1.amazonaws.com` | `52.91.19.27` | us-east-1 | `ec2-user` (sudo) | `agent test different region.pem` | Red Hat Enterprise Linux 10.3 (Coughlan) | aarch64 | `ip-172-31-83-212.ec2.internal` / `172.31.83.212` (Tailscale `100.90.138.50`) | ✅ SSH/sudo OK; agent `117 Red-hat-aarch64` connected; installed `audit` 4.2.1; auditd active/enabled 42 rules; full use-case suite PASS |
 | `ec2-16-171-196-143.eu-north-1.compute.amazonaws.com` | `16.171.196.143` | eu-north-1 | `ubuntu` (sudo) | `agent testing key.pem` | Ubuntu 24.04.5 LTS | x86_64 | `ip-172-31-45-72` / `172.31.45.72` | ✅ SSH OK; instance `i-08d0e613470823572`; agent `107 ubuntu-amd64`; auditd runtime + OpenSearch simulation PASS |
-| `ec2-16-192-214-54.eu-north-1.compute.amazonaws.com` | `16.192.214.54` | eu-north-1 | `rocky` | `agent testing key.pem` | Rocky Linux 9 | x86_64 | `172.31.1.122` | ⚠️ Initial probe OK; later TCP 22 timeout; instance `i-08f92cdeb59e3507f`; no auditd setup done |
-| `ec2-16-16-123-253.eu-north-1.compute.amazonaws.com` | `16.16.123.253` | eu-north-1 | `rocky` | `agent testing key.pem` | Rocky Linux 9 | aarch64 | `172.31.15.174` | ⚠️ Initial probe OK; later `Permission denied (publickey)`; instance `i-0229e5f87578e2749`; no auditd setup done |
+| `ec2-13-53-199-219.eu-north-1.compute.amazonaws.com` | `13.53.199.219` | eu-north-1 | `rocky` (sudo; `root` rejected) | `agent testing key.pem` | Rocky Linux 9.9 | x86_64 | `ip-172-31-1-122.eu-north-1.compute.internal` / `172.31.1.122` (Tailscale `100.91.126.2`) | ✅ Clean uninstall + fresh install; agent `119 u360-rocky9-x86` connected; auditd 42 rules; full suite PASS |
+| `ec2-13-63-56-21.eu-north-1.compute.amazonaws.com` | `13.63.56.21` | eu-north-1 | `rocky` (sudo; `root` rejected) | `agent testing key.pem` | Rocky Linux 9.9 | aarch64 | `ip-172-31-15-174.eu-north-1.compute.internal` / `172.31.15.174` (Tailscale `100.75.202.85`) | ✅ Clean uninstall + fresh install; agent `122 u360-rocky9-arm` connected; auditd 42 rules; full suite PASS |
+| `ec2-3-133-99-25.us-east-2.compute.amazonaws.com` | `3.133.99.25` | us-east-2 | `ec2-user` (cached sudo only) | `agent key 3.pem` | SUSE Linux Enterprise Server 16.1 | x86_64 | `ip-172-31-20-27` / `172.31.20.27` | ✅ Clean uninstall + fresh zypper install; agent `121 u360-sles16-amd64` connected; auditd active 31 rules; OpenSearch keys PASS; sudo timestamp issue #51 |
+| `ec2-18-224-110-46.us-east-2.compute.amazonaws.com` | `18.224.110.46` | us-east-2 | `ec2-user` (sudo) | `agent key 3.pem` | CentOS Stream 9 | x86_64 | `ip-172-31-16-78.us-east-2.compute.internal` / `172.31.16.78` | ✅ Clean uninstall + fresh install; agent `120 u360-centos9-amd64` connected; auditd 42 rules; full suite PASS |
 | `ec2-13-49-148-179.eu-north-1.compute.amazonaws.com` | `13.49.148.179` | eu-north-1 | `ubuntu` | `agent testing key.pem` | Ubuntu | arm64 | `172.31.4.30` | ❌ TCP 22 closed/timeout; instance `i-0ecdb2cb327c590c2`; no setup done |
 
 ### SSH commands used
@@ -35,9 +37,13 @@ ssh -i "agent testing key.pem" ubuntu@ec2-16-171-196-143.eu-north-1.compute.amaz
 ssh -i "agent test different region.pem" ec2-user@ec2-3-80-84-144.compute-1.amazonaws.com
 ssh -i "agent test different region.pem" ec2-user@ec2-52-91-19-27.compute-1.amazonaws.com
 
-# eu-north-1 Rocky (retry when security group/network allows)
-ssh -i "agent testing key.pem" rocky@16.192.214.54
-ssh -i "agent testing key.pem" rocky@16.16.123.253
+# eu-north-1 Rocky 9.9 x86_64 / aarch64 (use rocky, not root)
+ssh -i "agent testing key.pem" rocky@ec2-13-53-199-219.eu-north-1.compute.amazonaws.com
+ssh -i "agent testing key.pem" rocky@ec2-13-63-56-21.eu-north-1.compute.amazonaws.com
+
+# us-east-2 SLES 16.1 / CentOS Stream 9
+ssh -i "agent key 3.pem" ec2-user@ec2-3-133-99-25.us-east-2.compute.amazonaws.com
+ssh -i "agent key 3.pem" ec2-user@ec2-18-224-110-46.us-east-2.compute.amazonaws.com
 ```
 
 ## 2. Key files (filenames only)
@@ -45,7 +51,8 @@ ssh -i "agent testing key.pem" rocky@16.16.123.253
 | Key file (repo root) | Purpose / used on | Windows note | Locked temp copy used for SSH |
 |----------------------|-------------------|--------------|-------------------------------|
 | `agent testing key.pem` | eu-north-1 EC2 hosts (`ubuntu` / `rocky`) | Original ACL too open for Windows OpenSSH (`UNPROTECTED PRIVATE KEY FILE`) | `C:\Users\gopal\AppData\Local\Temp\opencode\u360keys\testing.pem` |
-| `agent test different region.pem` | us-east-1 Debian EC2 hosts (`admin`) | Original ACL too open for Windows OpenSSH | `C:\Users\gopal\AppData\Local\Temp\opencode\u360keys\eu-north-1.pem` (copy verified working on both us-east-1 hosts) |
+| `agent test different region.pem` | us-east-1 Debian EC2 hosts (`admin`) + RHEL 10 (`ec2-user`) | Original ACL too open for Windows OpenSSH | `C:\Users\gopal\AppData\Local\Temp\opencode\u360keys\eu-north-1.pem` (copy verified working on us-east-1 hosts) |
+| `agent key 3.pem` | us-east-2 SLES 16.1 + CentOS Stream 9 (`ec2-user`) | Original ACL too open for Windows OpenSSH | `C:\Users\gopal\AppData\Local\Temp\opencode\u360keys\key3.pem` |
 
 - Never print, paste or commit private key contents.
 - Both original `.pem` files are untracked in the working tree; keep them out of commits.

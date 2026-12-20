@@ -56,8 +56,9 @@ run() {
 
 echo "START_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "HOST=$(hostname) ARCH=$(uname -m)"
-START_SIZE="$(stat -c %s /var/log/audit/audit.log)"
-echo "AUDIT_LOG_START_SIZE=$START_SIZE"
+START_SIZE="$(stat -c %s /var/log/audit/audit.log 2>/dev/null || echo 0)"
+START_INODE="$(stat -c %i /var/log/audit/audit.log 2>/dev/null || echo 0)"
+echo "AUDIT_LOG_START_SIZE=$START_SIZE INODE=$START_INODE"
 
 # identity (all 4 watches)
 run "identity touch /etc/passwd /etc/shadow /etc/group /etc/gshadow" \
@@ -215,9 +216,15 @@ else
 fi
 
 sleep 5
-END_SIZE="$(stat -c %s /var/log/audit/audit.log)"
-echo "AUDIT_LOG_END_SIZE=$END_SIZE"
-tail -c +$((START_SIZE + 1)) /var/log/audit/audit.log > "$NEWLOG"
+END_SIZE="$(stat -c %s /var/log/audit/audit.log 2>/dev/null || echo 0)"
+END_INODE="$(stat -c %i /var/log/audit/audit.log 2>/dev/null || echo 0)"
+echo "AUDIT_LOG_END_SIZE=$END_SIZE INODE=$END_INODE"
+if [ "$END_INODE" != "$START_INODE" ] || [ "$END_SIZE" -lt "$START_SIZE" ]; then
+  echo "AUDIT_LOG_ROTATED=1 (reading current rotated file from start)"
+  tail -c +1 /var/log/audit/audit.log > "$NEWLOG"
+else
+  tail -c +$((START_SIZE + 1)) /var/log/audit/audit.log > "$NEWLOG"
+fi
 echo "=== KEY COUNTS IN NEW AUDIT EVENTS ==="
 FAILED=0
 for k in identity user_mgmt group_mgmt sudoers_change privileged_exec ssh_config ssh_keys cron_change systemd_change startup_change shell_config audit_config library_change system_config kernel_config kernel_module mount_change time_change; do

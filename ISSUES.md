@@ -76,6 +76,10 @@ All fixed and validated: generated scripts parse with the PowerShell AST parser
 | 48 | Medium | RHEL 10 `/etc/rc.local` watch produced no `startup_change` event | `/etc/rc.local` is a symlink to `/etc/rc.d/rc.local`; watching symlink path did not catch target writes | resolve existing watch paths with `readlink -f` in template + deploy page; verified `startup_change=1` on both RHEL 10 hosts | Fixed & verified (RHEL 10.3 both) |
 | 49 | Medium | RHEL 10 `uninstall-all-agents.sh` left `audit-rules` package (`auditctl`/`augenrules`) behind | package cleanup matched `auditd`/`audit`, not RHEL 10's separate `audit-rules` package | add `audit-rules*` to package detection/summary; script syntax checked; RHEL 10 direct uninstall not executed (kept hosts live) | Fixed in script |
 
+| 50 | Medium | SLES 16.1 local use-case script reported all keys 0/FAIL | `/var/log/audit/audit.log` rotated/changed inode during test; `tail -c +START_SIZE` on new smaller file produced empty slice | detect inode/size rotation in `scripts/auditd-use-cases.sh` and read current file from byte 1; OpenSearch archives confirmed SLES keys arrived | Fixed & verified via OpenSearch |
+| 51 | Medium | SLES `ec2-user` sudo required password after cached timestamp expired | SLES host has no NOPASSWD rule; initial uninstall/install/test used cached sudo timestamp, later root verification commands blocked | configure `/etc/sudoers.d` NOPASSWD for automation or provide password/root console; installer already completed and services active | Open (ops access; host configured) |
+| 52 | Low | Rocky SSH as `root` rejected: "Please login as the user rocky rather than root" | AWS Rocky cloud image forces user login | use `rocky@` then `sudo`; documented in `docs/aws-access-list.md` | Note / operational |
+
 ---
 
 ## 3. Security findings
