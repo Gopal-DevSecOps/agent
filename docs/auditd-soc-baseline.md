@@ -163,6 +163,7 @@ Self-verify output (all green):
 | Debian 13 amd64 Docker: auditd install/rules/localfile | Docker `u360-d13-audit` | ✅ PASS (config) — auditd 4.0.2 installed, rules file written, localfile 1, agent 110 connected; runtime blocked by Docker |
 | Rocky Linux 9 amd64 Docker: RPM + audit install/rules/localfile | Docker `u360-r9-audit` | ✅ PASS (config) — combined RPM + audit 3.1.5 installed, rules file written, localfile 1, agent 111 connected; runtime blocked by Docker |
 | EC2 Debian 13 arm64 (us-east-1): runtime auditd baseline + OpenSearch | host `ip-172-31-11-119` (agent 081) | ✅ PASS — auditd active/enabled, 42 rules loaded, legacy `audit-wazuh` rules absent, `50-unishield360-soc.rules` 0640, localfile 1; simulation alerts 8 `identity` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=1` |
+| EC2 Debian 13 amd64 (us-east-1): broken `wazuh-agent` repair + fresh combined install + auditd simulation | host `agent-debian-arm` (agent 112 `debian-amd`) | ✅ PASS — fixed half-installed `wazuh-agent` (dummy `wazuh-control` + non-hidden conffiles placeholder) and purged it; rerun installer exit 0; `unishield-agent`/`unishield-metric-agent`/`auditd` active+enabled; 42 rules loaded; legacy absent; localfile 1; simulation alerts `identity=8` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=19` |
 
 ### EC2 auditd -> OpenSearch simulation (2026-12-20, UTC)
 
@@ -320,6 +321,22 @@ sudo ausearch -k group_mgmt -ts recent | tail -20
   and `/root/auditd-backup`, then verifies no target package/user/unit/files
   remain. Tested in Docker Debian 13 and Rocky 9 containers: exit 0, `koi target
   package installed nahi`, wazuh/metricbeat users removed, audit files gone.
+- 2026-12-20: Fixed `unishield360/uninstall-all-agents.sh` for broken/partial
+  installs: include all non-`not-installed` dpkg states, seed missing
+  `/var/ossec/bin/wazuh-control` and non-hidden
+  `/var/ossec/tmp/conffiles/placeholder` before purge, and fall back to
+  `dpkg --purge --force-all`. Verified in Docker Debian 13 by installing old
+  `unishield-agent`, deleting `/var/ossec/{bin,etc,tmp,...}`, then uninstalling:
+  `apt purge OK`, no target package/file/user left.
+- 2026-12-20: Debian 13 amd64 EC2 `agent-debian-arm` (`ec2-13-218-171-241`,
+  agent 112 `debian-amd`): old uninstall had left `wazuh-agent` half-installed;
+  `prerm` exited 127 on missing `/var/ossec/bin/wazuh-control` and `postrm` hit
+  empty `tmp/conffiles/*`. Repaired with dummy `wazuh-control` + non-hidden
+  conffiles placeholder, purged package, reran installer (exit 0). Verified:
+  `unishield-agent`/`unishield-metric-agent`/`auditd` active+enabled, 42 rules,
+  legacy absent, localfile 1, agent connected; simulation at `08:29Z` ->
+  alerts `identity=8` (rule 100210); archives `identity=8`, `group_mgmt=2`,
+  `sudoers_change=2`, `privileged_exec=19`.
 - 2026-12-20: Debian 13 arm64 EC2 (`ip-172-31-11-119`, agent 081) runtime
   auditd fix applied: backed up `/etc/audit/rules.d`, moved legacy
   `siem-base.rules` to `/root/auditd-backup/`, wrote

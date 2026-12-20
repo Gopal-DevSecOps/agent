@@ -74,9 +74,26 @@ done
 # ============ 3) PACKAGES remove ============
 log "===== PACKAGES ====="
 
+# Broken/partial installs may have deleted /var/ossec files but left dpkg
+# maintainer scripts installed; upstream prerm/postrm then fail on missing
+# wazuh-control or an empty tmp/conffiles glob. Seed only what is missing.
+if [ "$PKG_MGR" = "apt" ]; then
+  if [ ! -e /var/ossec/bin/wazuh-control ]; then
+    mkdir -p /var/ossec/bin
+    printf '#!/bin/sh\nexit 0\n' >/var/ossec/bin/wazuh-control
+    chmod 755 /var/ossec/bin/wazuh-control
+    log "seeded missing /var/ossec/bin/wazuh-control"
+  fi
+  mkdir -p /var/ossec/tmp/conffiles
+  if [ -z "$(ls -A /var/ossec/tmp/conffiles 2>/dev/null)" ]; then
+    : >/var/ossec/tmp/conffiles/placeholder
+    log "seeded non-hidden /var/ossec/tmp/conffiles/placeholder"
+  fi
+fi
+
 installed_pkgs() {
   case "$PKG_MGR" in
-    apt)   dpkg-query -W -f='${db:Status-Status} ${Package}\n' 2>/dev/null | awk '$1=="installed" || $1=="config-files" {print $2}' ;;
+    apt)   dpkg-query -W -f='${db:Status-Status} ${Package}\n' 2>/dev/null | awk '$1 != "not-installed" {print $2}' | sort -u ;;
     dnf|yum) rpm -qa --qf '%{NAME}\n' 2>/dev/null ;;
     zypper) rpm -qa --qf '%{NAME}\n' 2>/dev/null ;;
     rpm)   rpm -qa --qf '%{NAME}\n' 2>/dev/null ;;
@@ -99,7 +116,12 @@ else
   log "removing:$FOUND_PKGS"
   case "$PKG_MGR" in
     apt)
-      DEBIAN_FRONTEND=noninteractive apt-get purge -y $FOUND_PKGS >>"$LOG" 2>&1 && log "apt purge OK" || log "apt purge had errors (see log)"
+      if DEBIAN_FRONTEND=noninteractive apt-get purge -y $FOUND_PKGS >>"$LOG" 2>&1; then
+        log "apt purge OK"
+      else
+        log "apt purge had errors - fallback dpkg --purge --force-all"
+        dpkg --purge --force-all $FOUND_PKGS >>"$LOG" 2>&1 && log "dpkg purge fallback OK" || log "dpkg purge fallback had errors (see log)"
+      fi
       apt-get autoremove -y >>"$LOG" 2>&1 || true
       ;;
     dnf)  dnf remove -y $FOUND_PKGS >>"$LOG" 2>&1 && log "dnf remove OK" || log "dnf remove had errors (see log)" ;;

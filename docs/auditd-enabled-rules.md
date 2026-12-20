@@ -33,7 +33,8 @@ the agent**. The deploy page has no Auditd toggle/checkbox and always sends
 The installer does **not** change `/etc/audit/auditd.conf`; only the rules file is
 added. The Linux `unishield360/uninstall-all-agents.sh` script removes the
 baseline rules file/backup, legacy SIEM audit rules, and purges the `auditd`/`audit`
-package as part of a full uninstall.
+package as part of a full uninstall (it also repairs broken/partial dpkg states
+before purge).
 
 ---
 
