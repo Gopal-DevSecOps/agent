@@ -444,6 +444,8 @@ full log: [`docs/auditd-soc-baseline.md`](./docs/auditd-soc-baseline.md).
 | Docker SLES 15 amd64 (`u360-sles15-audit`) | combined RPM + zypper audit 3.0.6 | `115 u360-audit-sles15` | ✅ PASS (config) — combined RPM + audit installed, rules file written, localfile 1, agent/Logstash connected; Docker runtime blocked |
 | Docker UBI 9 amd64 (`u360-ubi9-audit`) | combined RPM + dnf audit | `113 u360-audit-ubi9` | ⚠️ PARTIAL — combined RPM + agent connected; `dnf install audit` no match in public UBI9 repo, auditd skipped, localfile 0; needs real RHEL repo |
 | Docker Kali amd64 (`u360-kali-audit`) | combined DEB + apt auditd | n/a | ⚠️ BLOCKED — Kali systemd 262 requires cgroup v2; Docker Desktop cgroup v1 starts/exits 255; independent Kali Docker test pending |
+| EC2 RHEL 10.3 amd64 (`ec2-3-80-84-144`) | installed `audit` 4.2.1 + regenerated rules (readlink -f) + full use-case suite | `118 Red-Hat-amd64-2` | ✅ PASS — auditd active/enabled, 42 rules, all active keys PASS (incl. startup_change=1), agent connected; OpenSearch archives/alerts verified |
+| EC2 RHEL 10.3 aarch64 (`ec2-52-91-19-27`) | installed `audit` 4.2.1 + full use-case suite | `117 Red-hat-aarch64` | ✅ PASS — auditd active/enabled, 42 rules, all active keys PASS, agent connected; OpenSearch archives/alerts verified |
 | Docker uninstall test Debian 13 (`u360-d13-audit`) | `uninstall-all-agents.sh` over installed baseline | n/a | ✅ PASS — `apt-get purge` removed `auditd` + `unishield-agent-combined`; rules file, backup, files, users removed; no target packages remain |
 | Docker uninstall test Rocky 9 (`u360-r9-audit`) | `uninstall-all-agents.sh` over installed baseline | n/a | ✅ PASS — `dnf remove` removed `audit` + `unishield-agent-combined`; rules file/backup/files/users removed; no target packages remain |
 | EC2 Debian 13 arm64 (`us-east-1`) | runtime auditd `50-unishield360-soc.rules` + simulation | `081 ip-172-31-11-119` | ✅ PASS — auditd active/enabled, 42 rules loaded, legacy rules absent, localfile 1; alerts `identity=8` (100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=1` |
@@ -487,6 +489,8 @@ blocked on access.
 | 15 | Ubuntu resolute | arm64 | Combined DEB (portal) | PASS (install/enroll) | Stale portal artifact; new arm64 upload/re-test pending (#42) |
 | 16 | Ubuntu 24.04 | arm64 | Agent-only 4.14.7 DEB | PASS | QEMU; upstream unit |
 | 17 | Rocky Linux 9 | arm64 | Agent-only 4.14.7 RPM | PASS | QEMU; upstream unit |
+| 18 | Red Hat Enterprise Linux 10.3 | amd64 | Combined 7.10.2 RPM | PASS | RHUI audit installed; agent `118 Red-Hat-amd64-2` connected |
+| 19 | Red Hat Enterprise Linux 10.3 | aarch64 | Combined 7.10.2 RPM | PASS | RHUI audit installed; agent `117 Red-hat-aarch64` connected |
 | — | Linux (DEB/RPM) | amd64 | Metricbeat-only 7.10.2 | PASS | Install/service/licenses OK |
 
 #### Auditd status matrix
@@ -507,6 +511,8 @@ blocked on access.
 | CentOS Stream 9 arm64 | Not tested | Not tested | Base agent PASS | Docker config + VM runtime |
 | SLES 15 SP7 amd64 | PASS | Not tested (VM needed) | `115` connected | VM runtime |
 | SLES 15 SP7 arm64 | Not tested | Not tested | Base agent PASS | Docker config + VM runtime |
+| RHEL 10.3 amd64 | PASS | PASS EC2 (`118`) + full use-case suite | `Red-Hat-amd64-2` connected | None baseline; fixes #47/#48 verified |
+| RHEL 10.3 aarch64 | PASS | PASS EC2 (`117`) + full use-case suite | `Red-hat-aarch64` connected | None baseline |
 | Kali amd64 | BLOCKED — systemd 262 needs cgroup v2; Docker Desktop cgroup v1 | Not tested | Historical base claim | Independent Docker/systemd-v2 or VM |
 | Ubuntu resolute arm64 | Not tested | Not tested | Stale portal artifact | New arm64 DEB + auditd config |
 | Any Linux agent-only package | Not tested with `audit=1` | Not tested | Agent-only base PASS | Config test on DEB + RPM |
@@ -615,6 +621,7 @@ Full commands/results: [`docs/2026-12-15-full-matrix-test-report.md`](./docs/202
 | 2026-12-20 | AUDIT-ALL-KEYS | Debian 13 amd64 EC2 (us-east-1) full use-case suite | `debian-amd` (112) | ✅ PASS | 16 active keys in archives (incl. kernel_module/mount_change/time_change); alerts identity=35, ssh_config=4, user_mgmt=4; 4 absent paths skipped; total 42 rules |
 | 2026-12-20 | AUDIT-DOCKER | CentOS Stream 9 amd64 / SLES 15 amd64 / UBI9 amd64 | `114 u360-audit-centos9`, `115 u360-audit-sles15`, `113 u360-audit-ubi9` | ✅ PASS (CentOS/SLES config) / ⚠️ PARTIAL UBI9 | CentOS/SLES: audit package + rules + localfile 1 + agent connected; UBI9: agent connected, `dnf install audit` no match in public UBI repo |
 | 2026-12-20 | AUDIT-KALI | Kali Linux amd64 Docker | n/a | ⚠️ BLOCKED | Kali systemd 262 requires cgroup v2; Docker Desktop cgroup v1 exits 255; independent Docker/systemd-v2 rerun pending |
+| 2026-12-20 | AUDIT-RHEL10 | RHEL 10.3 amd64 + aarch64 EC2 | `Red-Hat-amd64-2` (118), `Red-hat-aarch64` (117) | ✅ PASS | auditd package installed (audit-rules split fix), 42 rules, full use-case suite PASS; amd64 duplicate name fixed; OpenSearch archives/alerts verified |
 | 2026-12-20 | UNINSTALL-BROKEN | Docker Debian 13 broken old-agent state | n/a | ✅ PASS | non-installed dpkg state detected; dummy `wazuh-control` + conffiles placeholder allowed clean purge; no packages/files/users remain |
 
 ---

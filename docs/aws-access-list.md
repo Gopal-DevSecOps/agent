@@ -12,6 +12,8 @@ Last updated: 2026-12-20
 |------------|-----------|--------|----------|----------|----|------|-----------------------|---------------|
 | `ec2-3-216-78-238.compute-1.amazonaws.com` | `3.216.78.238` | us-east-1 | `admin` (sudo) | `agent test different region.pem` | Debian 13 (trixie) | aarch64 | `ip-172-31-11-119` / `172.31.11.119` (Tailscale `100.125.98.22`) | ✅ SSH/admin sudo OK; agent `081 ip-172-31-11-119`; auditd baseline fixed (old arm64 package still uses `wazuh-agent.service`) |
 | `ec2-13-218-171-241.compute-1.amazonaws.com` | `13.218.171.241` | us-east-1 | `admin` (sudo/root used) | `agent test different region.pem` | Debian 13 (trixie) | x86_64 | `agent-debian-arm` / `172.31.23.226` (Tailscale `100.116.230.85`) | ✅ SSH/admin sudo OK; repaired old half-installed `wazuh-agent`; agent `112 debian-amd`; combined package + auditd 42 rules + full use-case suite PASS |
+| `ec2-3-80-84-144.compute-1.amazonaws.com` | `3.80.84.144` | us-east-1 | `ec2-user` (sudo) | `agent test different region.pem` | Red Hat Enterprise Linux 10.3 (Coughlan) | x86_64 | `ip-172-31-25-234.ec2.internal` / `172.31.25.234` (Tailscale `100.107.125.50`) | ✅ SSH/sudo OK; agent `118 Red-Hat-amd64-2` connected; installed `audit` 4.2.1; auditd active/enabled 42 rules; full use-case suite PASS |
+| `ec2-52-91-19-27.compute-1.amazonaws.com` | `52.91.19.27` | us-east-1 | `ec2-user` (sudo) | `agent test different region.pem` | Red Hat Enterprise Linux 10.3 (Coughlan) | aarch64 | `ip-172-31-83-212.ec2.internal` / `172.31.83.212` (Tailscale `100.90.138.50`) | ✅ SSH/sudo OK; agent `117 Red-hat-aarch64` connected; installed `audit` 4.2.1; auditd active/enabled 42 rules; full use-case suite PASS |
 | `ec2-16-171-196-143.eu-north-1.compute.amazonaws.com` | `16.171.196.143` | eu-north-1 | `ubuntu` (sudo) | `agent testing key.pem` | Ubuntu 24.04.5 LTS | x86_64 | `ip-172-31-45-72` / `172.31.45.72` | ✅ SSH OK; instance `i-08d0e613470823572`; agent `107 ubuntu-amd64`; auditd runtime + OpenSearch simulation PASS |
 | `ec2-16-192-214-54.eu-north-1.compute.amazonaws.com` | `16.192.214.54` | eu-north-1 | `rocky` | `agent testing key.pem` | Rocky Linux 9 | x86_64 | `172.31.1.122` | ⚠️ Initial probe OK; later TCP 22 timeout; instance `i-08f92cdeb59e3507f`; no auditd setup done |
 | `ec2-16-16-123-253.eu-north-1.compute.amazonaws.com` | `16.16.123.253` | eu-north-1 | `rocky` | `agent testing key.pem` | Rocky Linux 9 | aarch64 | `172.31.15.174` | ⚠️ Initial probe OK; later `Permission denied (publickey)`; instance `i-0229e5f87578e2749`; no auditd setup done |
@@ -28,6 +30,10 @@ ssh -i "agent test different region.pem" admin@ec2-13-218-171-241.compute-1.amaz
 
 # eu-north-1 Ubuntu 24.04 amd64
 ssh -i "agent testing key.pem" ubuntu@ec2-16-171-196-143.eu-north-1.compute.amazonaws.com
+
+# us-east-1 RHEL 10.3 amd64 / aarch64
+ssh -i "agent test different region.pem" ec2-user@ec2-3-80-84-144.compute-1.amazonaws.com
+ssh -i "agent test different region.pem" ec2-user@ec2-52-91-19-27.compute-1.amazonaws.com
 
 # eu-north-1 Rocky (retry when security group/network allows)
 ssh -i "agent testing key.pem" rocky@16.192.214.54
@@ -76,5 +82,7 @@ ssh -i "agent testing key.pem" rocky@16.16.123.253
 |------|-----------------------|--------------|-------|
 | `ec2-13-218-171-241` (`agent-debian-arm`, x86_64) | `unishield-agent` + `unishield-metric-agent` active/enabled; agent `112 debian-amd` connected | `auditd` active/enabled; `50-unishield360-soc.rules` 0640; 42 rules loaded; localfile 1 | Repaired broken old `wazuh-agent`; full use-case suite (`scripts/auditd-use-cases.sh`) PASS; OpenSearch archives/alerts verified |
 | `ec2-3-216-78-238` (`ip-172-31-11-119`, arm64) | old pre-rebrand arm64 package; `wazuh-agent` active; agent `081` connected | `auditd` active/enabled; 42 rules loaded; legacy `siem-base.rules` archived; localfile 1 | Arm64 combined DEB rebuild/portal upload (#42) still pending |
+| `ec2-3-80-84-144` (`ip-172-31-25-234`, RHEL 10.3 x86_64) | `wazuh-agent` active/enabled; agent `118 Red-Hat-amd64-2` connected (duplicate name fixed) | installed `audit` 4.2.1; active/enabled; 42 rules; localfile 1 | Full use-case suite PASS; symlink watch resolution fixed |
+| `ec2-52-91-19-27` (`ip-172-31-83-212`, RHEL 10.3 aarch64) | `wazuh-agent` active/enabled; agent `117 Red-hat-aarch64` connected | installed `audit` 4.2.1; active/enabled; 42 rules; localfile 1 | Full use-case suite PASS |
 | `ec2-16-171-196-143` (`ip-172-31-45-72`, Ubuntu 24.04) | agent `107 ubuntu-amd64` connected; Metricbeat/Logstash established | `auditd` active/enabled; 42 rules loaded; localfile 1 | Runtime auditd + OpenSearch simulation verified |
 | Portal host `100.85.19.10` / `100.124.11.107` | amd64 DEB current (28,484,782 bytes); arm64 DEB old (34,552,102 bytes) | n/a | Portal `/install.sh` current; arm64 artifact upload pending |

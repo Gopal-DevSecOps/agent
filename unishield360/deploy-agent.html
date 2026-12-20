@@ -558,7 +558,12 @@ function linuxAuditApplies() {
 // still completes; the verification step shows the final state.
 function linuxAuditPatch() {
   var s = "# Step Auditd - install auditd and load the Unishield360 SOC baseline\n";
-  s += "if ! command -v auditctl >/dev/null 2>&1; then\n";
+  s += "# RHEL 10 ships auditctl/augenrules in audit-rules, daemon in audit package.\n";
+  s += "AUDITD_BIN=''\n";
+  s += "for b in /usr/sbin/auditd /sbin/auditd; do\n";
+  s += "  if [ -x \"$b\" ]; then AUDITD_BIN=\"$b\"; fi\n";
+  s += "done\n";
+  s += "if ! command -v auditctl >/dev/null 2>&1 || [ -z \"$AUDITD_BIN\" ]; then\n";
   s += "  echo 'Installing auditd ...'\n";
   s += "  if command -v apt-get >/dev/null 2>&1; then\n";
   s += "    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y auditd || echo 'WARN: auditd install failed'\n";
@@ -570,7 +575,11 @@ function linuxAuditPatch() {
   s += "    sudo yum install -y audit || echo 'WARN: auditd install failed'\n";
   s += "  fi\n";
   s += "fi\n";
-  s += "if command -v auditctl >/dev/null 2>&1; then\n";
+  s += "AUDITD_BIN=''\n";
+  s += "for b in /usr/sbin/auditd /sbin/auditd; do\n";
+  s += "  if [ -x \"$b\" ]; then AUDITD_BIN=\"$b\"; fi\n";
+  s += "done\n";
+  s += "if command -v auditctl >/dev/null 2>&1 && [ -n \"$AUDITD_BIN\" ]; then\n";
   s += "  sudo mkdir -p /etc/audit/rules.d\n";
   s += "  if [ ! -d /root/auditd-backup/rules.d ]; then\n";
   s += "    sudo mkdir -p /root/auditd-backup\n";
@@ -585,7 +594,9 @@ function linuxAuditPatch() {
   s += "    audit_add_watch() {\n";
   s += "      p=\"$1\"; perm=\"$2\"; key=\"$3\"\n";
   s += "      [ -e \"$p\" ] || return 0\n";
-  s += "      printf -- '-w %s -p %s -k %s\\n' \"$p\" \"$perm\" \"$key\"\n";
+  s += "      real=\"$(readlink -f \"$p\" 2>/dev/null || echo \"$p\")\"\n";
+  s += "      [ -e \"$real\" ] || return 0\n";
+  s += "      printf -- '-w %s -p %s -k %s\\n' \"$real\" \"$perm\" \"$key\"\n";
   s += "    }\n";
   AUDIT_WATCHES.forEach(function(g){
     g.paths.forEach(function(p){

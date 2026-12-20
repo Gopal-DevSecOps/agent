@@ -72,6 +72,10 @@ All fixed and validated: generated scripts parse with the PowerShell AST parser
 
 | 46 | Medium | Auditd OpenSearch detection gap | Auditd baseline events for keys without manager rules reach the manager and are indexed in `wazuh-archives-*` (verified EC2 agents 107/081/112), but only `identity` (`rule.id=100210`), `ssh_config` (`100211`) and `user_mgmt` (`100212`) produce alert documents; `group_mgmt`, `sudoers_change`, `privileged_exec`, `cron_change`, `systemd_change`, `audit_config`, `kernel_module`, `mount_change`, `time_change` and others have no alert rule | Installer correctly forwards all auditd logs (no manager rules managed by installer). Add manager-side local rules for each SOC key or a generic auditd alert rule; then re-run OpenSearch alert query. **Open (manager-side)** |
 
+| 47 | High | RHEL 10 auditd daemon not installed / `auditd.service` not-found although installer ran | RHEL 10 ships `auditctl`/`augenrules` in `audit-rules` and daemon in `audit`; installer checked only `command -v auditctl`, so skipped `dnf install audit` | require `auditctl` **and** `/usr/sbin/auditd` or `/sbin/auditd`; install `audit`; verified RHEL 10.3 amd64/aarch64 active+enabled, 42 rules | Fixed & verified (RHEL 10.3 both) |
+| 48 | Medium | RHEL 10 `/etc/rc.local` watch produced no `startup_change` event | `/etc/rc.local` is a symlink to `/etc/rc.d/rc.local`; watching symlink path did not catch target writes | resolve existing watch paths with `readlink -f` in template + deploy page; verified `startup_change=1` on both RHEL 10 hosts | Fixed & verified (RHEL 10.3 both) |
+| 49 | Medium | RHEL 10 `uninstall-all-agents.sh` left `audit-rules` package (`auditctl`/`augenrules`) behind | package cleanup matched `auditd`/`audit`, not RHEL 10's separate `audit-rules` package | add `audit-rules*` to package detection/summary; script syntax checked; RHEL 10 direct uninstall not executed (kept hosts live) | Fixed in script |
+
 ---
 
 ## 3. Security findings

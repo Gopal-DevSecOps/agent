@@ -166,6 +166,8 @@ Self-verify output (all green):
 | SLES 15 amd64 Docker: RPM + zypper audit install/rules/localfile | Docker `u360-sles15-audit` | ✅ PASS (config) — combined RPM + audit 3.0.6 installed, rules file written, localfile 1, agent 115 + Logstash connected; runtime blocked by Docker |
 | UBI 9 amd64 Docker: RHEL-like package + dnf audit | Docker `u360-ubi9-audit` | ⚠️ PARTIAL — combined RPM + agent 113 connected; `dnf install audit` no match in public UBI9 repo, auditd skipped, localfile 0; real RHEL repo needed |
 | Kali amd64 Docker: combined DEB + apt auditd | Docker build `u360-kali-systemd` | ⚠️ BLOCKED — Kali systemd 262 requires cgroup v2; Docker Desktop cgroup v1 exits 255; independent Docker/systemd-v2 or VM pending |
+| EC2 RHEL 10.3 amd64 (`ec2-3-80-84-144`, agent 118 `Red-Hat-amd64-2`): auditd runtime + full use-case suite | host `ip-172-31-25-234` | ✅ PASS — root cause: `auditctl` came from `audit-rules` while daemon `audit` was missing; installed `audit` 4.2.1, auditd active/enabled, regenerated rules with `readlink -f` (42 rules), duplicate agent name fixed, full suite PASS incl. `startup_change=1`; OpenSearch archives/alerts verified |
+| EC2 RHEL 10.3 aarch64 (`ec2-52-91-19-27`, agent 117 `Red-hat-aarch64`): auditd runtime + full use-case suite | host `ip-172-31-83-212` | ✅ PASS — installed `audit` 4.2.1 via RHUI, auditd active/enabled, 42 rules, full suite PASS; agent connected; OpenSearch archives/alerts verified |
 | EC2 Debian 13 arm64 (us-east-1): runtime auditd baseline + OpenSearch | host `ip-172-31-11-119` (agent 081) | ✅ PASS — auditd active/enabled, 42 rules loaded, legacy `audit-wazuh` rules absent, `50-unishield360-soc.rules` 0640, localfile 1; simulation alerts 8 `identity` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=1` |
 | EC2 Debian 13 amd64 (us-east-1): broken `wazuh-agent` repair + fresh combined install + auditd simulation | host `agent-debian-arm` (agent 112 `debian-amd`) | ✅ PASS — fixed half-installed `wazuh-agent` (dummy `wazuh-control` + non-hidden conffiles placeholder) and purged it; rerun installer exit 0; `unishield-agent`/`unishield-metric-agent`/`auditd` active+enabled; 42 rules loaded; legacy absent; localfile 1; simulation alerts `identity=8` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=19` |
 | EC2 Debian 13 amd64: full auditd use-case suite (all active keys + 4 syscall rules) | host `agent-debian-arm` (agent 112 `debian-amd`) | ✅ PASS — 16 active key groups in archives: identity 35, user_mgmt 4, group_mgmt 5, sudoers_change 4, privileged_exec 129, ssh_config 4, ssh_keys 1, cron_change 11, systemd_change 8, shell_config 6, audit_config 8, system_config 1, kernel_config 5, kernel_module 2, mount_change 2, time_change 1; audit alerts: identity 35 (`100210`), ssh_config 4 (`100211`), user_mgmt 4 (`100212`); 4 absent paths skipped by design (`/etc/rc.local`, `/etc/ld.so.preload`, `/etc/anacrontab`, `/etc/bashrc`) |
@@ -406,6 +408,18 @@ Repro script: [`scripts/auditd-use-cases.sh`](../scripts/auditd-use-cases.sh)
   `scripts/auditd-use-cases.sh`; validated on Debian 13 amd64 EC2 (agent 112):
   `RESULT=PASS`, active-key checks all non-zero (time_change via raw
   `syscall(159,NULL)`), 4 absent paths reported skipped.
+- 2026-12-20: RHEL 10.3 amd64/aarch64 EC2 (`ec2-3-80-84-144`, `ec2-52-91-19-27`):
+  found RHEL 10 split (`auditctl`/`augenrules` in `audit-rules`, daemon in
+  `audit`), so old check skipped daemon install and auditd.service was missing.
+  Fixed installer to require `auditctl` **and** `/usr/sbin/auditd` or
+  `/sbin/auditd`; installed `audit` 4.2.1 on both hosts; auditd active+enabled.
+  Fixed watch generation to resolve symlinks with `readlink -f`
+  (`/etc/rc.local` → `/etc/rc.d/rc.local` on RHEL 10). Fixed amd64 duplicate
+  agent name (`Red-Hat-amd64` → `Red-Hat-amd64-2`; agent 118 connected; arm64
+  agent 117 connected). Regenerated rules (42 loaded) and full use-case script
+  passed on both hosts; OpenSearch archives contain all active keys and alerts
+  fired for identity/user_mgmt/ssh_config. `uninstall-all-agents.sh` now also
+  purges `audit-rules*`.
 - Next: actual runtime auditd verification on remaining OS/arch VMs when access
   is available (arm64 Ubuntu/Rocky/RHEL/CentOS/SLES, Kali); fix UBI public repo
   `audit` package limitation on real RHEL; add manager-side rules for keys

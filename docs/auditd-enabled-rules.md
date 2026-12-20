@@ -22,7 +22,8 @@ the agent**. The deploy page has no Auditd toggle/checkbox and always sends
 
 | What | Value |
 |------|-------|
-| Install only if needed | `auditctl` is checked first; package is installed only when it is missing |
+| Install only if needed | `auditctl` **and** an `auditd` binary (`/usr/sbin/auditd` or `/sbin/auditd`) are checked; package is installed if either is missing |
+| RHEL 10 split | RHEL 10 ships `auditctl`/`augenrules` in `audit-rules` and the daemon in `audit`; the daemon check prevents a false skip |
 | Debian/Ubuntu | `apt-get install -y auditd` |
 | RHEL/Rocky/Alma | `dnf install -y audit` |
 | SLES/openSUSE | `zypper -n install audit` |
@@ -32,9 +33,9 @@ the agent**. The deploy page has no Auditd toggle/checkbox and always sends
 
 The installer does **not** change `/etc/audit/auditd.conf`; only the rules file is
 added. The Linux `unishield360/uninstall-all-agents.sh` script removes the
-baseline rules file/backup, legacy SIEM audit rules, and purges the `auditd`/`audit`
-package as part of a full uninstall (it also repairs broken/partial dpkg states
-before purge).
+baseline rules file/backup, legacy SIEM audit rules, and purges the
+`auditd`/`audit`/`audit-rules` package(s) as part of a full uninstall (it also
+repairs broken/partial dpkg states before purge).
 
 ---
 
@@ -48,6 +49,7 @@ before purge).
 | Backup condition | Created only if the backup directory does not already exist |
 | Load method | `augenrules --load`; if unavailable, `auditctl -R <rules-file>` |
 | Reload safety | `-e 2` is intentionally **not** set, so rules are not locked/immutable |
+| Symlink paths | Existing paths are resolved with `readlink -f` before writing the watch (e.g. `/etc/rc.local` → `/etc/rc.d/rc.local` on RHEL 10, `/lib/systemd/system` → `/usr/lib/systemd/system`) so symlinked targets are actually audited |
 
 The file starts with:
 

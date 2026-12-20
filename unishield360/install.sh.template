@@ -156,7 +156,14 @@ fi
 
 # ---- Auditd SOC baseline (Linux agent installs) ----
 if [ "$HAS_AGENT" = "1" ] && [ "$AUDIT" = "1" ]; then
-  if ! command -v auditctl >/dev/null 2>&1; then
+  # RHEL 10/some RPM distros ship auditctl/augenrules in audit-rules while
+  # the daemon (`auditd`) lives in the `audit` package, so checking only
+  # auditctl skips the daemon install.
+  AUDITD_BIN=""
+  for b in /usr/sbin/auditd /sbin/auditd; do
+    if [ -x "$b" ]; then AUDITD_BIN="$b"; fi
+  done
+  if ! command -v auditctl >/dev/null 2>&1 || [ -z "$AUDITD_BIN" ]; then
     echo "Installing auditd ..."
     if command -v apt-get >/dev/null 2>&1; then
       DEBIAN_FRONTEND=noninteractive apt-get install -y auditd || echo "WARN: auditd install failed"
@@ -169,7 +176,11 @@ if [ "$HAS_AGENT" = "1" ] && [ "$AUDIT" = "1" ]; then
     fi
   fi
 
-  if command -v auditctl >/dev/null 2>&1; then
+  AUDITD_BIN=""
+  for b in /usr/sbin/auditd /sbin/auditd; do
+    if [ -x "$b" ]; then AUDITD_BIN="$b"; fi
+  done
+  if command -v auditctl >/dev/null 2>&1 && [ -n "$AUDITD_BIN" ]; then
     AUDIT_RULES_FILE=/etc/audit/rules.d/50-unishield360-soc.rules
     mkdir -p /etc/audit/rules.d
     if [ ! -d /root/auditd-backup/rules.d ]; then
@@ -179,7 +190,9 @@ if [ "$HAS_AGENT" = "1" ] && [ "$AUDIT" = "1" ]; then
     audit_add_watch() {
       p="$1"; perm="$2"; key="$3"
       [ -e "$p" ] || return 0
-      printf -- '-w %s -p %s -k %s\n' "$p" "$perm" "$key"
+      real="$(readlink -f "$p" 2>/dev/null || echo "$p")"
+      [ -e "$real" ] || return 0
+      printf -- '-w %s -p %s -k %s\n' "$real" "$perm" "$key"
     }
     {
       printf '%s\n' \

@@ -105,7 +105,7 @@ ALL_PKGS="$(installed_pkgs)"
 for p in $ALL_PKGS; do
   case "$p" in
     unishield-agent|unishield-agent-*|unishield-agent-combined*|unishield-metric-agent*|\
-    wazuh-agent*|wazuh-manager*|metricbeat*|ossec|ossec-hids*|auditd|audit)
+    wazuh-agent*|wazuh-manager*|metricbeat*|ossec|ossec-hids*|auditd|audit|audit-rules*)
       FOUND_PKGS="$FOUND_PKGS $p" ;;
   esac
 done
@@ -183,7 +183,7 @@ ALL2="$(installed_pkgs)"
 for p in $ALL2; do
   case "$p" in
     unishield-agent|unishield-agent-*|unishield-agent-combined*|unishield-metric-agent*|\
-    wazuh-agent*|wazuh-manager*|metricbeat*|ossec|ossec-hids*|auditd|audit)
+    wazuh-agent*|wazuh-manager*|metricbeat*|ossec|ossec-hids*|auditd|audit|audit-rules*)
       REMAIN="$REMAIN $p" ;;
   esac
 done
