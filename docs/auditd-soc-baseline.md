@@ -1,0 +1,318 @@
+# Auditd SOC Baseline — Implementation & Verification Log
+
+Date: 2026-12-20
+Scope: Linux agent installs (`agent` / `combined-7102`), first validated on
+Ubuntu 24.04 amd64. Metricbeat-only, Windows and macOS are unchanged.
+
+> Exact list of everything enabled in auditd (packages, global settings, all
+> watches/keys, syscall rules, Wazuh localfile, what is not enabled):
+> [`auditd-enabled-rules.md`](./auditd-enabled-rules.md).
+
+## 1. Goal
+
+One install command must do everything, including the auditd SOC baseline:
+
+```bash
+curl -k -o u360-install.sh 'https://<portal>/install.sh?manager=<ip>&pkg=combined-7102&audit=1' && sudo bash u360-install.sh
+```
+
+The dynamic `/install.sh` script (and the page's **Download install.sh**
+script) performs, in order:
+
+1. download + install the selected package through the distro package manager,
+2. enable/start the agent unit (`unishield-agent`, or legacy `wazuh-agent`),
+3. write the Metricbeat Logstash config and restart `unishield-metric-agent`,
+4. insert FIM `<directories realtime="yes">` entries into `ossec.conf`,
+5. **install auditd if missing, write the SOC audit rules, load them, add the
+   audit log `<localfile>` to `ossec.conf` and restart the agent**,
+6. print verification evidence.
+
+## 2. Installer control
+
+| Item | Value |
+|------|-------|
+| Query parameter | `audit=1` (default) / `audit=0` |
+| Invalid value | HTTP 400 `Invalid audit` from `/install.sh` |
+| Deploy page UI | **No Auditd step/toggle** — removed; auditd is always on for eligible Linux installs |
+| Applies to | Linux packages that include the agent (`agent`, `combined-7102`) |
+| Not applied to | Metricbeat-only packages, Windows, macOS |
+| Generated query | `buildInstallQuery()` always sends `audit=1` for eligible Linux packages |
+| Generated script | `linuxAuditPatch()` mirrors the template and is always appended for eligible Linux packages; **Download install.sh** behaves the same |
+
+## 3. What the auditd block does
+
+1. If `auditctl` is missing, install the distro package (`auditd` via apt, `audit`
+   via dnf/zypper/yum). Install failure prints a `WARN` and does not abort the
+   agent install.
+2. Back up `/etc/audit/rules.d` once to `/root/auditd-backup/rules.d`.
+3. Write `/etc/audit/rules.d/50-unishield360-soc.rules` (mode 0640):
+   - header: `-D`, `-b 8192`, `--backlog_wait_time 60000`, `-f 1`
+   - `-e 2` (immutable) is **not** set, so rules stay editable during testing
+   - watches are emitted **only for paths that exist** on the target host
+   - syscall rules use `arch=b64`
+4. `systemctl enable --now auditd`.
+5. `augenrules --load` (fallback `auditctl -R <rules file>`).
+6. If `ossec.conf` exists and does not already contain
+   `<location>/var/log/audit/audit.log</location>`, insert:
+
+   ```xml
+     <localfile>
+       <log_format>audit</log_format>
+       <location>/var/log/audit/audit.log</location>
+     </localfile>
+   ```
+
+   Then restart `$AGENT_SVC`. The `grep -Fq` guard makes re-runs idempotent.
+7. Verification prints: `auditd` active state, loaded rule count
+   (`auditctl -l | wc -l`) and the `ossec.conf` audit localfile count.
+
+All auditd failures are warnings; the agent install remains the primary goal and
+verification shows the actual state.
+
+### Rule groups (keys)
+
+| Key | Perm | Paths (only if they exist on the host) |
+|-----|------|----------------------------------------|
+| `identity` | `wa` | `/etc/passwd`, `/etc/shadow`, `/etc/group`, `/etc/gshadow` |
+| `user_mgmt` | `x` | `/usr/sbin/useradd`, `/usr/sbin/userdel`, `/usr/sbin/usermod` |
+| `group_mgmt` | `x` | `/usr/sbin/groupadd`, `/usr/sbin/groupdel`, `/usr/sbin/groupmod` |
+| `sudoers_change` | `wa` | `/etc/sudoers`, `/etc/sudoers.d` |
+| `privileged_exec` | `x` | `/usr/bin/sudo`, `/usr/bin/su`, `/usr/bin/passwd` |
+| `ssh_config` | `wa` | `/etc/ssh/sshd_config`, `/etc/ssh/sshd_config.d` |
+| `ssh_keys` | `wa` | `/root/.ssh/authorized_keys` |
+| `cron_change` | `wa` | `/etc/crontab`, `/etc/cron.d`, `/etc/cron.daily`, `/etc/cron.hourly`, `/etc/cron.monthly`, `/etc/cron.weekly`, `/var/spool/cron`, `/var/spool/cron/crontabs`, `/etc/anacrontab` |
+| `systemd_change` | `wa` | `/etc/systemd/system`, `/lib/systemd/system` |
+| `startup_change` | `wa` | `/etc/rc.local` |
+| `shell_config` | `wa` | `/etc/profile`, `/etc/profile.d`, `/etc/bash.bashrc`, `/etc/bashrc` |
+| `audit_config` | `wa` | `/etc/audit/auditd.conf`, `/etc/audit/rules.d`, `/etc/audit/audit.rules`, `/etc/audit/plugins.d` |
+| `library_change` | `wa` | `/etc/ld.so.preload` |
+| `system_config` | `wa` | `/etc/fstab` |
+| `kernel_config` | `wa` | `/etc/modules`, `/etc/modprobe.d` |
+
+Syscall rules (`always,exit`, `arch=b64`):
+
+- `init_module`, `finit_module` → `kernel_module`
+- `delete_module` → `kernel_module`
+- `mount`, `umount2` → `mount_change`
+- `adjtimex`, `settimeofday` → `time_change`
+
+## 4. Files changed
+
+| File | Change |
+|------|--------|
+| `unishield360/install.sh.template` | `AUDIT=__AUDIT__`; auditd install/rules/localconfig block; audit verify lines |
+| `server.js` | `parseInstallParams()` validates `audit` (`0|1`, default `1`); `buildInstallScript()` maps `AUDIT` |
+| `unishield360/deploy-agent.html` | `linuxAuditApplies()`, `AUDIT_WATCHES`/`AUDIT_SYSCALLS`, `linuxAuditPatch()`, audit lines in `linuxVerify()`, Linux script branches, `audit=1` in `buildInstallQuery()`. Auditd UI step/checkbox later removed and Run renumbered back to 7 |
+| `AGENTS.md` | Behaviour, verification checklist and rules updated |
+| `TESTING.md` | New auditd test rows/details |
+| `docs/auditd-soc-baseline.md` | This document |
+
+Not changed: `packaging/` builders, `unishield360/install.ps1.template`
+(auditd is Linux-only; Linux artifacts get the baseline from the installer).
+
+## 5. Build log — combined amd64 DEB (Ubuntu 24.04 x86_64)
+
+| Item | Value |
+|------|-------|
+| License source | `https://artifacts.elastic.co/downloads/beats/metricbeat/metricbeat-oss-7.10.2-amd64.deb` |
+| License source SHA256 | `D937B22B3CFFB189A86A1B16B2AC645D487EBB00D40684CA21C7887A031AE149` |
+| Build date | 2026-12-20 |
+| Output | `unishield360/downloads/unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb` (28,484,782 bytes) |
+
+Build command (run from repo root, with `zstd`/`xz` on PATH):
+
+```bash
+node packaging/build-combined-deb.js \
+  --agent unishield360/downloads/unishield-agent_4.14.7-1_amd64.deb \
+  --mb-base unishield360/downloads/unishield-metric-agent_7.10.2-1_amd64.deb \
+  --mb-official <official metricbeat-oss-7.10.2-amd64.deb> \
+  --control unishield360/downloads/unishield-agent_4.14.7-1_amd64.deb \
+  --arch amd64 \
+  --out unishield360/downloads/unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb
+```
+
+Self-verify output (all green):
+
+- `control Package: unishield-agent-combined | Version: 4.14.7+7.10.2-1 | Architecture: amd64`
+- `license files (usr/share/licenses/unishield-agent-combined): 6 | copyright: yes | missing: none | upstream Wazuh copyright: yes`
+- `data entries: 496 (agent 468 + mb 18 + docs 10)`
+- `agent binary: var/ossec/bin/wazuh-agentd (x86_64)`
+- `metricbeat binary: usr/share/metricbeat-oss/metricbeat (x86_64, 64548864 bytes)`
+- `agent service unit: usr/lib/systemd/system/unishield-agent.service | legacy unit files: none | rebranded template: 1 | scripts: 1`
+- `metric service unit: true`
+- `metricbeat.yml injected: true | output: logstash | creds: none`
+- `postinst enables unishield-agent: yes`
+
+## 6. Verification plan / results
+
+| Check | Where | Status |
+|-------|-------|--------|
+| Local render `/install.sh?audit=1`, `audit=0`, invalid `audit=2` | Windows host | ✅ PASS |
+| Rendered script LF only + `bash -n` syntax | Windows host | ✅ PASS |
+| Generated `linuxAuditPatch()` block `bash -n` | Windows host (Node) | ✅ PASS |
+| Docker Ubuntu 24.04 systemd: install from new DEB + auditd block | Docker `unishield-ubuntu24-audit2` | ✅ PASS (agent/metricbeat/rules/localconfig) |
+| Docker: auditd daemon + kernel `auditctl` load | Docker | ⚠️ BLOCKED by environment — `auditctl: Operation not permitted`; script warns non-fatally (auditd `failed`, rules loaded 0) |
+| Docker: single-watch ossec.conf audit localfile (duplicate bug found + fixed) | Docker `unishield-ubuntu24-audit2` | ✅ PASS (`ossec audit localfile: 1`) |
+| Docker: re-run installer idempotent (rules rewritten, localfile stays 1, backup once) | Docker `unishield-ubuntu24-audit2` | ✅ PASS |
+| Docker: `audit=0` skips auditd install/rules/localfile | Docker `unishield-ubuntu24-audit0` | ✅ PASS (no `auditctl`, no `auditd` pkg, no rules file, localfile 0) |
+| Docker: agent + metricbeat active/enrolled/connected | Docker both containers | ✅ PASS (`u360-docker-audit-02`, `u360-docker-audit0-01`; Logstash established) |
+| EC2 Ubuntu 24.04 amd64: real auditd runtime, rules loaded, audit log forwarding, agent/metricbeat connected | target host (`ubuntu-amd64`, agent 107) | ✅ PASS — auditd active/enabled, 42 rules loaded (38 watches + 4 syscall; 4 absent paths skipped), localfile 1, audit.log growing, agent connected, Logstash established |
+| EC2 Ubuntu 24.04 amd64: audit simulation + OpenSearch alert/archive delivery | target host / OpenSearch | ✅ PASS — agent 107: `groupadd`/`groupdel` (`group_mgmt`, `identity`), `touch`/`rm /etc/sudoers.d` (`sudoers_change`), `passwd -S root` (`privileged_exec`). `wazuh-alerts-4.x-2026.12.20` = 16 hits (`rule.id=100210`, key `identity`); `wazuh-archives-4.x-2026.12.20` = identity 16, group_mgmt 4, sudoers_change 4, privileged_exec 50 |
+| Ubuntu 22.04 amd64 Docker: auditd install/rules/localfile | Docker `u360-u2204-audit` | ✅ PASS (config) — auditd installed, rules file written, localfile 1, agent 108 connected; runtime auditd failed / 0 rules due Docker netlink |
+| Debian 12 amd64 Docker: auditd install/rules/localfile | Docker `u360-d12-audit` | ✅ PASS (config) — auditd 3.0.9 installed, rules file written, localfile 1, agent 109 connected; runtime blocked by Docker |
+| Debian 13 amd64 Docker: auditd install/rules/localfile | Docker `u360-d13-audit` | ✅ PASS (config) — auditd 4.0.2 installed, rules file written, localfile 1, agent 110 connected; runtime blocked by Docker |
+| Rocky Linux 9 amd64 Docker: RPM + audit install/rules/localfile | Docker `u360-r9-audit` | ✅ PASS (config) — combined RPM + audit 3.1.5 installed, rules file written, localfile 1, agent 111 connected; runtime blocked by Docker |
+
+### EC2 auditd -> OpenSearch simulation (2026-12-20, UTC)
+
+Simulation executed on the enrolled EC2 agent (`107 ubuntu-amd64`) at
+`2026-12-20T07:09:41Z`:
+
+```bash
+G="u360sim$(date +%s)"
+sudo groupadd "$G"
+sudo touch /etc/sudoers.d/u360sim
+sudo passwd -S root >/dev/null
+sudo rm -f /etc/sudoers.d/u360sim
+sudo groupdel "$G"
+```
+
+Local `/var/log/audit/audit.log` showed matching records immediately:
+`exe="/usr/sbin/groupadd" key="group_mgmt"` (`1797750581.342:900`),
+`exe="/usr/bin/touch" key="sudoers_change"` (`1797750581.378:915`),
+`exe="/usr/bin/passwd" key="privileged_exec"` (`1797750581.386:923`), and
+`data.audit.key="identity"` file events.
+
+OpenSearch query results (`https://49.50.109.223/es/`, no auth required for
+`/es/`):
+
+| Index | Query for agent 107 | Hits | Evidence |
+|-------|---------------------|------|----------|
+| `wazuh-alerts-4.x-2026.12.20` | `location:/var/log/audit/audit.log` | 16 | All `rule.id=100210`, `rule.groups=["local","auditd","auditd","identity"]`, `data.audit.key=identity`, `decoder.name=auditd`; `@timestamp` from `07:09:44.758Z` to `07:09:44.920Z` |
+| `wazuh-archives-4.x-2026.12.20` | `data.audit.key:group_mgmt` | 4 | includes `data.audit.execve.a1=u360sim1797750581`, `data.audit.exe=/usr/sbin/groupadd`, `data.audit.command=groupadd` |
+| `wazuh-archives-4.x-2026.12.20` | `data.audit.key:sudoers_change` | 4 | `data.audit.exe=/usr/bin/touch` / `rm`, `key=sudoers_change` |
+| `wazuh-archives-4.x-2026.12.20` | `data.audit.key:privileged_exec` | 50 | `data.audit.exe=/usr/bin/passwd`, `/usr/bin/sudo`, `key=privileged_exec` |
+| `wazuh-archives-4.x-2026.12.20` | `data.audit.key:identity` | 16 | `groupadd`/`groupdel` file writes (`openat`, `rename`) |
+
+**Finding:** end-to-end forwarding works (agent -> manager -> OpenSearch). The
+existing manager ruleset only produces alert documents for `identity`
+(`rule.id=100210`); the other baseline keys are present in `wazuh-archives-*`
+but have no alert rule. This is tracked as issue #46 (manager-side detection
+rule gap; installer intentionally does not manage manager rules).
+
+### Docker test details (2026-12-20)
+
+Image: `geerlingguy/docker-ubuntu2404-ansible` (Ubuntu 24.04.5 LTS x86_64,
+systemd), run `--privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /tmp`.
+Rendered `/install.sh` with `pkg=combined-7102`, `fim=/root`, unique agent names;
+`DOWNLOADS_BASE` pointed at the copied DEB (`file:///root/u360`) because the
+Docker VM cannot reach the Windows localhost portal.
+
+| Case | Container | Result |
+|------|-----------|--------|
+| `audit=1` fresh install | `unishield-ubuntu24-audit2` (`u360-docker-audit-02`) | Combined DEB installed; `unishield-agent` + `unishield-metric-agent` active; agent `105` connected to `100.110.74.122:1514`; Logstash backoff established; auditd package installed; rules file 52 lines written; `/root/auditd-backup/rules.d/audit.rules` backed up; ossec.conf audit localfile 1; FIM `/root` added |
+| `audit=1` re-run | `unishield-ubuntu24-audit2` | `ossec audit localfile: 1` (no duplicate; duplicate-insertion bug fixed first); rules rewritten; backup not recreated; `WARN` auditd warnings remain non-fatal |
+| `audit=0` fresh install | `unishield-ubuntu24-audit0` (`u360-docker-audit0-01`) | No `auditctl`, no `auditd` package, no rules file, audit localfile count `0`; agent `106` connected, metricbeat connected |
+
+**Docker limitation (not a script bug):** inside Docker Desktop's Linux VM,
+`auditctl -s` and `auditctl -l` return `Operation not permitted` even in a
+`--privileged` container, so `auditd.service` fails and `augenrules --load`
+cannot load rules (count 0). The installer handles this as designed: prints
+`WARN: augenrules --load reported errors`, does not abort, and verification
+reports `auditd: failed` / `audit rules loaded: 0`. Real auditd rule loading
+and audit event generation must be verified on the EC2 host (normal VM kernel
+audit, not a nested container).
+
+**Bug found and fixed during Docker test:** the upstream Wazuh 4.14
+`ossec.conf` has **two** `<ossec_config>` blocks (the second holds journald /
+syslog / dpkg localfiles). The first insertion pattern matched every
+`</ossec_config>` and added two duplicate audit localfiles. Fixed in both
+`install.sh.template` and `deploy-agent.html` (`linuxAuditPatch`) to target
+`0,/<\/ossec_config>/` (first closing tag only). Re-run verified count `1`.
+
+### Local render checks (2026-12-20)
+
+Local `node server.js` on port `3196`:
+
+- `/install.sh?...&pkg=combined-7102&audit=1&fim=/root,/var/www` → HTTP 200, `AUDIT='1'`, `FIM_DIRS=('/root' '/var/www')`, LF-only (0 CR bytes), `bash -n` OK.
+- `audit=0` → HTTP 200, `AUDIT='0'`, `bash -n` OK.
+- No `audit` param → HTTP 200, `AUDIT='1'` (default ON).
+- `audit=2` → HTTP 400 `Invalid audit`.
+- `pkg=combined-8104` → HTTP 400 (withheld package still rejected).
+- `pkg=metricbeat-7102&audit=1` → HTTP 200, `bash -n` OK (template guard `HAS_AGENT=1 && AUDIT=1` keeps auditd out).
+- `server.js` `node --check` OK; inline `deploy-agent.html` script compiled with `new Function()` OK; extracted `linuxAuditPatch()` output `bash -n` OK.
+
+Verification commands inside the Linux host/container:
+
+```bash
+systemctl is-active auditd; systemctl is-enabled auditd
+sudo cat /etc/audit/rules.d/50-unishield360-soc.rules
+sudo auditctl -l
+sudo augenrules --check
+sudo grep -c '<location>/var/log/audit/audit.log</location>' /var/ossec/etc/ossec.conf
+sudo grep -n -A3 -B1 '<log_format>audit</log_format>' /var/ossec/etc/ossec.conf
+sudo groupadd u360audittest && sudo groupdel u360audittest
+sudo ausearch -k group_mgmt -ts recent | tail -20
+```
+
+## 7. Work log
+
+- 2026-12-20: Started from the approved plan (auditd baseline automated in the
+  Linux installer, default ON, first OS = Ubuntu 24.04 amd64).
+- 2026-12-20: Downloaded official `metricbeat-oss-7.10.2-amd64.deb` (28,835,546
+  bytes, SHA256 recorded above) to supply Metricbeat license/NOTICE docs.
+- 2026-12-20: Rebuilt `unishield-agent-combined_4.14.7+7.10.2-1_amd64.deb`
+  (28,484,782 bytes); self-verify passed (license docs 6, logstash output, no
+  creds, rebranded unit, postinst enables agent).
+- 2026-12-20: Edited `install.sh.template`, `server.js`, `deploy-agent.html`
+  (details in §4).
+- 2026-12-20: Local validation passed: HTTP 200 for `audit=1`/`audit=0`/default,
+  HTTP 400 for `audit=2`; rendered scripts LF-only and `bash -n` clean;
+  `server.js` syntax OK; page script + emitted `linuxAuditPatch()` syntax OK.
+- 2026-12-20: Docker/Moby daemon was initially stopped on the Windows host;
+  started Docker Desktop, pulled `geerlingguy/docker-ubuntu2404-ansible:latest`
+  (Ubuntu 24.04.5 LTS systemd image).
+- 2026-12-20: Docker `audit=1` run: combined DEB + auditd package installed,
+  rules file + backup + ossec localfile + FIM written; agent connected and
+  metricbeat Logstash established. Docker Desktop Linux VM denies audit netlink
+  (`auditctl: Operation not permitted`), so auditd runtime/rules-loaded could
+  not be exercised there; script warned as designed.
+- 2026-12-20: Found + fixed duplicate audit localfile (two `</ossec_config>`
+  blocks in upstream ossec.conf) → first-closing-tag `0,/<\/ossec_config>/`
+  insertion in template + page helper. Fresh container re-run confirmed
+  `ossec audit localfile: 1`; second full run idempotent.
+- 2026-12-20: Docker `audit=0` fresh run: auditd not installed, no rules file,
+  no audit localfile; agent + metricbeat work normally.
+- 2026-12-20: EC2 Ubuntu 24.04.5 amd64 deployed via the portal `/install.sh`
+  one-liner (`pkg=combined-7102&audit=1&fim=/root`). Initial run used wrong
+  ports (`1515/1516/5045`) → enrollment failed; corrected to `1514/1515/5044`
+  and enrollment succeeded as agent `107 ubuntu-amd64`. Verified: services
+  active+enabled, agent connected, Logstash established, auditd active+enabled,
+  42 rules loaded (`auditctl -l`), audit localfile 1, `/var/log/audit/audit.log`
+  growing and analyzed by logcollector, FIM `/root` realtime present, rules
+  file 0640 with no `-e 2`.
+- 2026-12-20: Per operator request, removed the **Auditd SOC Baseline** step and
+  checkbox from `deploy-agent.html`; auditd is now always enabled for eligible
+  Linux agent/combined packages. The page always sends `audit=1`; the server
+  still accepts an explicit `audit=0` override. Run step renumbered back to 7.
+- 2026-12-20: EC2 simulation at `07:09:41Z`: `groupadd`/`groupdel`, `touch`/`rm
+  /etc/sudoers.d/u360sim`, `passwd -S root`. Local `audit.log` generated
+  `group_mgmt`, `sudoers_change`, `privileged_exec`, `identity` events; OpenSearch
+  alerted 16 `identity` docs (rule 100210) and archived 4 `group_mgmt`, 4
+  `sudoers_change`, 50 `privileged_exec` events for agent 107. Forwarding
+  verified end-to-end; non-identity alert gap tracked as issue #46.
+- 2026-12-20: Pending-OS auditd installer config checks in Docker: Ubuntu 22.04
+  (`u360-u2204-audit`, agent 108), Debian 12 (`u360-d12-audit`, agent 109),
+  Debian 13 (`u360-d13-audit`, agent 110), Rocky 9 amd64 (`u360-r9-audit`,
+  agent 111). Each installed the agent package and auditd/audit, wrote
+  `/etc/audit/rules.d/50-unishield360-soc.rules`, added exactly one audit
+  localfile, and connected the agent/Logstash; Docker kernel audit netlink
+  remains blocked (`auditd failed/inactive`, rules loaded 0) so runtime rule
+  loading still needs VM/EC2.
+- 2026-12-20: Remote pending OS access attempt: Rocky x86_64 `16.192.214.54`
+  port 22 timeout; Rocky aarch64 `16.16.123.253` reachable but SSH publickey
+  denied; Ubuntu arm64 `13.49.148.179` port 22 timeout. No runtime auditd setup
+  possible on those hosts from this workstation without updated access.
+- Next: actual runtime auditd verification on remaining OS/arch VMs when access
+  is available (arm64 Ubuntu/Rocky, RHEL/CentOS/SLES/Kali); add manager-side
+  rules for non-identity keys (#46), then re-run OpenSearch alert checks.

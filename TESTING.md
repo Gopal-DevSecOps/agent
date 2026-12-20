@@ -426,6 +426,34 @@ local portal server — response has no `\r`, `bash -n` exits 0, and package/rou
 
 ---
 
+### 2.14 Auditd SOC baseline verification (2026-12-20)
+
+**Scope:** Linux agent/combined installers only (`audit=1` default; no UI
+toggle). Exact rules: [`docs/auditd-enabled-rules.md`](./docs/auditd-enabled-rules.md);
+full log: [`docs/auditd-soc-baseline.md`](./docs/auditd-soc-baseline.md).
+
+| Host / container | Package / path | Agent | Result |
+|------------------|----------------|-------|--------|
+| EC2 Ubuntu 24.04 amd64 (`ip-172-31-45-72`) | combined 7.10.2 DEB + real kernel auditd | `107 ubuntu-amd64` | ✅ PASS — auditd active/enabled; 42 rules loaded (38 watches + 4 syscall; 4 missing paths skipped); localfile 1; audit.log growing; agent/Logstash connected |
+| EC2 simulation (`07:09:41Z`) | `groupadd`/`groupdel`, `/etc/sudoers.d` touch/rm, `passwd -S root` | `107 ubuntu-amd64` | ✅ PASS — OpenSearch alerts `identity=16` (rule 100210); archives `identity=16`, `group_mgmt=4`, `sudoers_change=4`, `privileged_exec=50`; non-identity alert gap = #46 |
+| Docker Ubuntu 22.04 amd64 (`u360-u2204-audit`) | combined DEB + apt auditd | `108 u360-audit-u2204` | ✅ PASS (config) — auditd installed, rules file written, localfile 1, agent connected; Docker runtime blocked |
+| Docker Debian 12 amd64 (`u360-d12-audit`) | combined DEB + apt auditd 3.0.9 | `109 u360-audit-deb12` | ✅ PASS (config) — auditd installed, rules file written, localfile 1, agent connected; Docker runtime blocked |
+| Docker Debian 13 amd64 (`u360-d13-audit`) | combined DEB + apt auditd 4.0.2 | `110 u360-audit-deb13` | ✅ PASS (config) — auditd installed, rules file written, localfile 1, agent connected; Docker runtime blocked |
+| Docker Rocky 9 amd64 (`u360-r9-audit`) | combined RPM + dnf audit 3.1.5 | `111 u360-audit-r9` | ✅ PASS (config) — combined RPM + audit installed, rules file written, localfile 1, agent connected; Docker runtime blocked |
+
+**Docker note:** `auditctl`/`auditd` cannot access the kernel audit netlink in
+Docker Desktop even with `--privileged`; all four containers showed
+`auditd failed/inactive` and `audit rules loaded: 0`, while package install,
+rules file, backup, localfile (exactly 1) and agent/Logstash connection passed.
+Runtime auditd rules/events require a VM/EC2 host.
+
+**Remote pending hosts attempted:** Rocky x86_64 `16.192.214.54` port 22 timeout;
+Rocky aarch64 `16.16.123.253` reachable but `Permission denied (publickey)`;
+Ubuntu arm64 `13.49.148.179` port 22 timeout. Runtime setup on those hosts is
+blocked on access.
+
+---
+
 ## 3. Data verification per agent (agent + Metricbeat data flows)
 
 All PASS agents delivered **both** pipelines: security events (Wazuh agent →
@@ -505,6 +533,10 @@ Full commands/results: [`docs/2026-12-15-full-matrix-test-report.md`](./docs/202
 | 2026-12-17 | LIC-ARM | Ubuntu 24.04 ARM64 agent-only DEB (official Wazuh) | `u360-arm-u24-agent` | ✅ PASS | QEMU arm64; agent 099 connected; upstream unit first start hit 45s timeout, restart active+enabled |
 | 2026-12-17 | LIC-ARM | Rocky 9 ARM64 agent-only RPM (official Wazuh) | `u360-arm-r9-agent` | ✅ PASS | QEMU arm64; agent 102 connected; `wazuh-agent` active+enabled |
 | 2026-12-17 | REG | Portal `/install.sh` CRLF regression (local server) | n/a | ✅ PASS | response LF-only, `bash -n` exit 0; fixed #45 (`set: pipefail` from CRLF); portal redeploy pending |
+
+| 2026-12-20 | AUDIT | Ubuntu 24.04 AMD64 EC2 + auditd simulation | `ubuntu-amd64` (107) | ✅ PASS | auditd active/enabled 42 rules; OpenSearch alerts identity=16 (100210); archives identity=16, group_mgmt=4, sudoers_change=4, privileged_exec=50; gap #46 |
+| 2026-12-20 | AUDIT | Docker Ubuntu 22.04 / Debian 12 / Debian 13 / Rocky 9 amd64 | `u360-audit-u2204` (108), `u360-audit-deb12` (109), `u360-audit-deb13` (110), `u360-audit-r9` (111) | ✅ PASS (config) | auditd package installed, rules file written, localfile 1, agent/Logstash connected; Docker kernel audit netlink blocked (runtime pending VM) |
+| 2026-12-20 | AUDIT-ACCESS | Rocky x86_64 / Rocky aarch64 / Ubuntu arm64 EC2 | n/a | ⚠️ blocked | timeout / SSH publickey denied / port 22 timeout; runtime setup needs access |
 
 ---
 

@@ -474,8 +474,8 @@ function linuxAgentSvcDetect() {
     "[ -e /usr/lib/systemd/system/unishield-agent.service ] || [ -e /etc/systemd/system/unishield-agent.service ] || AGENT_SVC=wazuh-agent\n";
 }
 
-// Linux post-install verification (agent / metricbeat / both).
-function linuxVerify(hasAgent, hasMb) {
+// Linux post-install verification (agent / metricbeat / both / auditd).
+function linuxVerify(hasAgent, hasMb, hasAudit) {
   var s = "# Unishield360 - verify the install\n";
   if (hasAgent && hasMb) s += "systemctl is-active $AGENT_SVC unishield-metric-agent\n";
   else if (hasAgent) s += "systemctl is-active $AGENT_SVC\n";
@@ -485,6 +485,11 @@ function linuxVerify(hasAgent, hasMb) {
     s += "sudo grep -h \"Connected to the server\" /var/ossec/logs/ossec.log 2>/dev/null | tail -1\n";
   }
   if (hasMb) s += "sudo grep -h \"Connection to backoff\" /var/log/metricbeat/metricbeat 2>/dev/null | tail -1\n";
+  if (hasAgent && hasAudit) {
+    s += "systemctl is-active auditd 2>/dev/null || true\n";
+    s += "sudo auditctl -l 2>/dev/null | wc -l\n";
+    s += "sudo grep -c '<location>/var/log/audit/audit.log</location>' /var/ossec/etc/ossec.conf 2>/dev/null || true\n";
+  }
   return s;
 }
 
@@ -509,6 +514,110 @@ function linuxFimPatch(dirs) {
   s += '    sudo sed -i "\\|</syscheck>|i\\    <directories realtime=\\"yes\\">$d</directories>" /var/ossec/etc/ossec.conf\n';
   s += "done\n";
   s += "sudo systemctl restart $AGENT_SVC\n";
+  return s;
+}
+
+// ---- Auditd SOC baseline helpers (Linux agent installs only) ----
+// Watches are emitted only for paths that exist on the target host so
+// `augenrules --load` never fails with ENOENT. Keys follow the UniShield360
+// SOC auditd guide. `-e 2` (immutable) is intentionally not set.
+var AUDIT_WATCHES = [
+  { perm: "wa", key: "identity", paths: ["/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow"] },
+  { perm: "x",  key: "user_mgmt", paths: ["/usr/sbin/useradd", "/usr/sbin/userdel", "/usr/sbin/usermod"] },
+  { perm: "x",  key: "group_mgmt", paths: ["/usr/sbin/groupadd", "/usr/sbin/groupdel", "/usr/sbin/groupmod"] },
+  { perm: "wa", key: "sudoers_change", paths: ["/etc/sudoers", "/etc/sudoers.d"] },
+  { perm: "x",  key: "privileged_exec", paths: ["/usr/bin/sudo", "/usr/bin/su", "/usr/bin/passwd"] },
+  { perm: "wa", key: "ssh_config", paths: ["/etc/ssh/sshd_config", "/etc/ssh/sshd_config.d"] },
+  { perm: "wa", key: "ssh_keys", paths: ["/root/.ssh/authorized_keys"] },
+  { perm: "wa", key: "cron_change", paths: ["/etc/crontab", "/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/cron.monthly", "/etc/cron.weekly", "/var/spool/cron", "/var/spool/cron/crontabs", "/etc/anacrontab"] },
+  { perm: "wa", key: "systemd_change", paths: ["/etc/systemd/system", "/lib/systemd/system"] },
+  { perm: "wa", key: "startup_change", paths: ["/etc/rc.local"] },
+  { perm: "wa", key: "shell_config", paths: ["/etc/profile", "/etc/profile.d", "/etc/bash.bashrc", "/etc/bashrc"] },
+  { perm: "wa", key: "audit_config", paths: ["/etc/audit/auditd.conf", "/etc/audit/rules.d", "/etc/audit/audit.rules", "/etc/audit/plugins.d"] },
+  { perm: "wa", key: "library_change", paths: ["/etc/ld.so.preload"] },
+  { perm: "wa", key: "system_config", paths: ["/etc/fstab"] },
+  { perm: "wa", key: "kernel_config", paths: ["/etc/modules", "/etc/modprobe.d"] }
+];
+var AUDIT_SYSCALLS = [
+  "-a always,exit -F arch=b64 -S init_module -S finit_module -k kernel_module",
+  "-a always,exit -F arch=b64 -S delete_module -k kernel_module",
+  "-a always,exit -F arch=b64 -S mount -S umount2 -k mount_change",
+  "-a always,exit -F arch=b64 -S adjtimex -S settimeofday -k time_change"
+];
+
+// True only for Linux packages that include the Wazuh agent (not Metricbeat-only).
+function linuxAuditApplies() {
+  if (!isLinuxPlatform()) return false;
+  var p = getPkg();
+  return p && (p.install === "rpm" || p.install === "deb" ||
+               p.install === "rpm-combined" || p.install === "deb-combined");
+}
+
+// Linux: install auditd if needed, write the SOC rules, load them and add the
+// audit log localfile to ossec.conf. Failures are warnings so the agent install
+// still completes; the verification step shows the final state.
+function linuxAuditPatch() {
+  var s = "# Step Auditd - install auditd and load the Unishield360 SOC baseline\n";
+  s += "if ! command -v auditctl >/dev/null 2>&1; then\n";
+  s += "  echo 'Installing auditd ...'\n";
+  s += "  if command -v apt-get >/dev/null 2>&1; then\n";
+  s += "    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y auditd || echo 'WARN: auditd install failed'\n";
+  s += "  elif command -v dnf >/dev/null 2>&1; then\n";
+  s += "    sudo dnf install -y audit || echo 'WARN: auditd install failed'\n";
+  s += "  elif command -v zypper >/dev/null 2>&1; then\n";
+  s += "    sudo zypper -n install audit || echo 'WARN: auditd install failed'\n";
+  s += "  elif command -v yum >/dev/null 2>&1; then\n";
+  s += "    sudo yum install -y audit || echo 'WARN: auditd install failed'\n";
+  s += "  fi\n";
+  s += "fi\n";
+  s += "if command -v auditctl >/dev/null 2>&1; then\n";
+  s += "  sudo mkdir -p /etc/audit/rules.d\n";
+  s += "  if [ ! -d /root/auditd-backup/rules.d ]; then\n";
+  s += "    sudo mkdir -p /root/auditd-backup\n";
+  s += "    sudo cp -a /etc/audit/rules.d /root/auditd-backup/rules.d 2>/dev/null || true\n";
+  s += "  fi\n";
+  s += "  AUDIT_RULES_FILE=/etc/audit/rules.d/50-unishield360-soc.rules\n";
+  s += "  AUDIT_TMP=$(mktemp)\n";
+  s += "  {\n";
+  s += "    printf '%s\\n' '## UniShield360 SOC audit baseline (generated by the install script)'\n";
+  s += "    printf '%s\\n' '## Only paths that exist on this host are watched; -e 2 is intentionally not set.'\n";
+  s += "    printf '%s\\n' '-D' '-b 8192' '--backlog_wait_time 60000' '-f 1' ''\n";
+  s += "    audit_add_watch() {\n";
+  s += "      p=\"$1\"; perm=\"$2\"; key=\"$3\"\n";
+  s += "      [ -e \"$p\" ] || return 0\n";
+  s += "      printf -- '-w %s -p %s -k %s\\n' \"$p\" \"$perm\" \"$key\"\n";
+  s += "    }\n";
+  AUDIT_WATCHES.forEach(function(g){
+    g.paths.forEach(function(p){
+      s += "    audit_add_watch " + p + " " + g.perm + " " + g.key + "\n";
+    });
+  });
+  s += "    printf '%s\\n' '## Kernel module, mount and time changes (64-bit syscalls)'\n";
+  AUDIT_SYSCALLS.forEach(function(r){ s += "    printf '%s\\n' '" + r + "'\n"; });
+  s += "  } > \"$AUDIT_TMP\"\n";
+  s += "  sudo install -m 0640 \"$AUDIT_TMP\" \"$AUDIT_RULES_FILE\"\n";
+  s += "  rm -f \"$AUDIT_TMP\"\n";
+  s += "  echo \"Audit rules written: $AUDIT_RULES_FILE\"\n";
+  s += "  sudo systemctl enable --now auditd >/dev/null 2>&1 || echo 'WARN: could not enable/start auditd'\n";
+  s += "  if command -v augenrules >/dev/null 2>&1; then\n";
+  s += "    sudo augenrules --load || echo 'WARN: augenrules --load reported errors'\n";
+  s += "  else\n";
+  s += "    sudo auditctl -R \"$AUDIT_RULES_FILE\" || echo 'WARN: auditctl -R failed'\n";
+  s += "  fi\n";
+  s += "  echo \"Audit rules loaded: $(sudo auditctl -l 2>/dev/null | wc -l)\"\n";
+  s += "  if ! sudo grep -Fq '<location>/var/log/audit/audit.log</location>' /var/ossec/etc/ossec.conf; then\n";
+  s += "    sudo sed -i '0,/<\\/ossec_config>/{\n";
+  s += "  /<\\/ossec_config>/i\\\n";
+  s += "  <localfile>\\\n";
+  s += "    <log_format>audit</log_format>\\\n";
+  s += "    <location>/var/log/audit/audit.log</location>\\\n";
+  s += "  </localfile>\n";
+  s += "}' /var/ossec/etc/ossec.conf\n";
+  s += "    sudo systemctl restart $AGENT_SVC || echo 'WARN: agent restart failed'\n";
+  s += "  fi\n";
+  s += "else\n";
+  s += "  echo 'WARN: auditd is not available - skipping auditd SOC baseline'\n";
+  s += "fi\n";
   return s;
 }
 
@@ -699,6 +808,7 @@ function buildCommand() {
   var name = document.getElementById("agentName").value.trim();
   var groups = Object.keys(selectedGroups);
   var url = p.base + "/" + p.file;
+  var doAudit = linuxAuditApplies();
   // My server uses a self-signed cert -> needs -k; Wazuh official uses valid TLS.
   var curlFlag = (p.base === MY_BASE) ? " -k" : "";
 
@@ -721,7 +831,8 @@ function buildCommand() {
         "# Step 1.2 - Enable and start the agent service\n" +
         "sudo systemctl enable --now $AGENT_SVC\n";
       if (fimDirs.length) rpmAgent += linuxFimPatch(fimDirs);
-      return rpmAgent + linuxVerify(true, false);
+      if (doAudit) rpmAgent += linuxAuditPatch();
+      return rpmAgent + linuxVerify(true, false, doAudit);
     }
     if (p.install === "deb") {
       var debAgent = "# Step 1.1 - Download the agent\n" +
@@ -733,7 +844,8 @@ function buildCommand() {
         "# Step 1.3 - Enable and start the agent service\n" +
         "sudo systemctl enable --now $AGENT_SVC\n";
       if (fimDirs.length) debAgent += linuxFimPatch(fimDirs);
-      return debAgent + linuxVerify(true, false);
+      if (doAudit) debAgent += linuxAuditPatch();
+      return debAgent + linuxVerify(true, false, doAudit);
     }
     if (p.install === "pkg") return "# Step 1.1 - Download and install the agent\n" +
       "curl" + curlFlag + " -o " + p.file + " " + url + " && sudo" + env + " installer -pkg " + p.file + " -target /";
@@ -763,7 +875,8 @@ function buildCommand() {
       "sudo systemctl enable --now $AGENT_SVC\n" +
       linuxMbPatch;
     if (fimDirs.length) debComb += linuxFimPatch(fimDirs);
-    return debComb + linuxVerify(true, true);
+    if (doAudit) debComb += linuxAuditPatch();
+    return debComb + linuxVerify(true, true, doAudit);
   }
 
   // ---- Combined Linux rpm (Wazuh agent + Metricbeat in one package) ----
@@ -787,7 +900,8 @@ function buildCommand() {
       "sudo systemctl enable --now $AGENT_SVC\n" +
       rpmMbPatch;
     if (fimDirs.length) rpmComb += linuxFimPatch(fimDirs);
-    return rpmComb + linuxVerify(true, true);
+    if (doAudit) rpmComb += linuxAuditPatch();
+    return rpmComb + linuxVerify(true, true, doAudit);
   }
 
   var enroll = document.getElementById("enrollPort").value.trim() || "1515";
@@ -876,7 +990,7 @@ function buildCommand() {
         "sudo apt-get update || { echo 'apt-get update failed'; exit 1; }\n" +
         "sudo apt-get install -y ./" + p.file + "\n" +
         linuxPatch +
-        linuxVerify(false, true);
+        linuxVerify(false, true, false);
     }
     if (/\.rpm$/.test(p.file)) {
       return "# Step 1.1 - Download the Metricbeat agent\n" +
@@ -888,7 +1002,7 @@ function buildCommand() {
         "else sudo rpm -i ./" + p.file + "\n" +
         "fi\n" +
         linuxPatch +
-        linuxVerify(false, true);
+        linuxVerify(false, true, false);
     }
     // Never fall through to the PowerShell generator for a Linux package.
     return "# ERROR: unsupported Metricbeat package '" + p.file + "' (expected .deb or .rpm)";
@@ -942,6 +1056,7 @@ function buildInstallQuery() {
   add("group", pickGroup(Object.keys(selectedGroups)));
   add("ls", getLsHost(ip));
   add("pkg", pkgType);
+  if (linuxAuditApplies()) add("audit", "1");
   if (fimDirs.length) add("fim", fimDirs.join(","));
   return q.join("&");
 }
@@ -1001,6 +1116,7 @@ function renderAll() {
   var isCombined = (ptype === "msi" || ptype === "deb-combined" || ptype === "rpm-combined");
   document.querySelectorAll(".wazuh-opt").forEach(function(el){ el.style.display = (isMb) ? "none" : ""; });
   document.querySelectorAll(".mb-opt").forEach(function(el){ el.style.display = (isMb || isCombined) ? "" : "none"; });
+  var linuxNow = isLinuxPlatform();
   // The pre-configured .exe installer is Windows-only (combined / metricbeat-win).
   var isWin = (ptype === "msi" || ptype === "metricbeat");
   var btnEl = document.getElementById("downloadBtn");
@@ -1012,7 +1128,7 @@ function renderAll() {
     var ipNow = document.getElementById("serverIp").value.trim();
     if (lsEl && ipNow) lsEl.value = ipNow + ":5044";
   }
-  var linux = isLinuxPlatform();
+  var linux = linuxNow;
   var win = isWindowsPlatform();
   var cmd = linux ? buildOneLiner() : (win ? buildWindowsOneLiner() : buildCommand());
   document.getElementById("cmdOut").textContent = cmd;
@@ -1124,7 +1240,6 @@ document.getElementById("fimAddBtn").onclick = addFimDir;
 document.getElementById("fimInput").addEventListener("keydown", function(e){
   if (e.key === "Enter") { e.preventDefault(); addFimDir(); }
 });
-
 document.getElementById("platformSelect").addEventListener("change", renderAll);
 document.getElementById("packageSelect").addEventListener("change", renderAll);
 document.getElementById("serverIp").addEventListener("input", renderAll);

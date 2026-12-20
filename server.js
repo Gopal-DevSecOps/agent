@@ -181,6 +181,8 @@ function parseInstallParams(req) {
   if (ls === undefined) return bad("Invalid ls");
   const pkg = pick("pkg", "combined-7102", null, 32);
   if (INSTALL_PKGS.indexOf(pkg) === -1) return bad("Invalid pkg");
+  const audit = pick("audit", "1", /^(0|1)$/, 1);
+  if (audit === undefined) return bad("Invalid audit");
 
   const fimRaw = (q.get("fim") || "").trim();
   const fimDirs = [];
@@ -193,7 +195,7 @@ function parseInstallParams(req) {
     }
   }
 
-  return { manager, mport, proto, eport, name, group, ls, pkg, fimDirs };
+  return { manager, mport, proto, eport, name, group, ls, pkg, audit, fimDirs };
 }
 
 function renderInstallTemplate(req, pathname, templatePath, scriptName, quoteFn, mapFn) {
@@ -232,6 +234,7 @@ function buildInstallScript(req, pathname) {
       GROUP: quote(p.group),
       LS_HOST: p.ls,
       PKG: quote(p.pkg),
+      AUDIT: quote(p.audit),
       DOWNLOADS_BASE: quote(downloadsBase),
       FIM_DIRS: p.fimDirs.map(quote).join(" ")
     }));

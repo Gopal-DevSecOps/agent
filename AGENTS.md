@@ -52,6 +52,26 @@ idempotent (`grep -Fq` / `.Contains` guard) and paths are validated
 (`fimCleanDir`: only `A-Za-z0-9 . _ - / \ :`). Hidden for Metricbeat-only
 packages (no `ossec.conf`).
 
+### Auditd SOC baseline (Linux agent installs)
+Auditd is **always enabled by default** for Linux packages that contain the
+agent (`agent`, `combined-7102`). There is no deploy-page toggle; the page always
+sends `audit=1` and always appends `linuxAuditPatch()` to the full script. The
+server still accepts `audit=0` (default `1`; invalid → HTTP 400 `Invalid audit`)
+for direct `/install.sh` calls. The installer installs `auditd`/`audit` if
+missing, backs up `/etc/audit/rules.d` once, writes
+`/etc/audit/rules.d/50-unishield360-soc.rules` (watch paths only if present,
+`-e 2` intentionally not set), loads rules, adds the audit `<localfile>` to
+`ossec.conf` once, and prints verification. Auditd failures are non-fatal
+warnings. Exact controls: [`docs/auditd-enabled-rules.md`](./docs/auditd-enabled-rules.md).
+Not applied to Metricbeat-only, Windows, or macOS installs.
+
+Last verified 2026-12-20: Ubuntu 24.04 EC2 runtime + OpenSearch forwarding
+(`wazuh-alerts-*` rule `100210` for `identity`; `wazuh-archives-*` contains
+`group_mgmt`, `sudoers_change`, `privileged_exec` events). Docker config checks
+passed on Ubuntu 22.04, Debian 12/13, Rocky 9 amd64; Docker cannot load auditd
+kernel rules (use a VM/EC2 for runtime). Open detection-rule gap for non-identity
+keys is tracked as issue #46.
+
 `packaging/` builds the combined RPM/DEB. `unishield360/downloads/` holds the
 installers (git-ignored, hosted separately).
 
