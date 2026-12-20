@@ -71,8 +71,8 @@ Last verified 2026-12-20: Ubuntu 24.04 EC2 runtime + OpenSearch forwarding
 passed on Ubuntu 22.04, Debian 12/13, Rocky 9 amd64; Debian 13 arm64 EC2
 runtime + OpenSearch simulation also passed (agent 081), and Debian 13 amd64
 runtime passed after repairing a half-installed `wazuh-agent` (agent 112);
-Docker cannot load auditd kernel rules (use a VM/EC2 for runtime). Open detection-rule gap for non-identity
-keys is tracked as issue #46. `unishield360/uninstall-all-agents.sh` now clears
+Docker cannot load auditd kernel rules (use a VM/EC2 for runtime). Open detection-rule gap for keys without manager rules
+(e.g. `group_mgmt`, `sudoers_change`, `privileged_exec`) is tracked as issue #46. `unishield360/uninstall-all-agents.sh` now clears
 runtime audit rules, removes `50-unishield360-soc.rules`/legacy `siem-base.rules`
 + `/root/auditd-backup`, and purges `auditd`/`audit` along with agent packages
 (verified Docker Debian 13 + Rocky 9, including simulated broken `wazuh-agent`

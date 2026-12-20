@@ -158,14 +158,23 @@ Then it restarts the agent service (`$AGENT_SVC`, normally
 `unishield-agent`). The installer does **not** add custom Wazuh/OpenSearch
 detection rules; it only forwards auditd events with the `audit` log format.
 
-**OpenSearch verification (EC2, 2026-12-20, agent 107):** forwarded auditd
-events are searchable in `wazuh-archives-4.x-YYYY.MM.DD`; alert documents land
-in `wazuh-alerts-4.x-YYYY.MM.DD` when a manager rule matches. In the current
-manager ruleset, `identity` produces alert documents (`rule.id=100210`), while
-`group_mgmt`, `sudoers_change`, `privileged_exec` and other baseline keys are
-forwarded/archived without alert docs until manager rules are added (issue #46).
-Simulation counts: alerts `identity=16`; archives `identity=16`, `group_mgmt=4`,
-`sudoers_change=4`, `privileged_exec=50`.
+**OpenSearch verification (EC2, 2026-12-20, agents 107/081/112):** forwarded
+auditd events are searchable in `wazuh-archives-4.x-YYYY.MM.DD`; alert documents
+land in `wazuh-alerts-4.x-YYYY.MM.DD` when a manager rule matches. Current
+manager local rules alert `identity` (`rule.id=100210`), `ssh_config`
+(`100211`) and `user_mgmt` (`100212`); other baseline keys (`group_mgmt`,
+`sudoers_change`, `privileged_exec`, etc.) are forwarded/archived without alert
+docs until manager rules are added (issue #46).
+
+Full use-case run on Debian 13 amd64 (agent 112): all **16 active key groups**
+were triggered and found in `wazuh-archives-4.x-2026.12.20` (identity 35,
+user_mgmt 4, group_mgmt 5, sudoers_change 4, privileged_exec 129, ssh_config 4,
+ssh_keys 1, cron_change 11, systemd_change 8, shell_config 6, audit_config 8,
+system_config 1, kernel_config 5, kernel_module 2, mount_change 2,
+time_change 1). Audit-derived alerts: identity 35, user_mgmt 4, ssh_config 4.
+Four absent paths were skipped by design: `/etc/anacrontab` (cron_change),
+`/etc/rc.local` (startup_change), `/etc/bashrc` (shell_config) and
+`/etc/ld.so.preload` (library_change); loaded rules = 42 (38 watches + 4 syscall).
 
 ---
 

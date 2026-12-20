@@ -164,6 +164,7 @@ Self-verify output (all green):
 | Rocky Linux 9 amd64 Docker: RPM + audit install/rules/localfile | Docker `u360-r9-audit` | ✅ PASS (config) — combined RPM + audit 3.1.5 installed, rules file written, localfile 1, agent 111 connected; runtime blocked by Docker |
 | EC2 Debian 13 arm64 (us-east-1): runtime auditd baseline + OpenSearch | host `ip-172-31-11-119` (agent 081) | ✅ PASS — auditd active/enabled, 42 rules loaded, legacy `audit-wazuh` rules absent, `50-unishield360-soc.rules` 0640, localfile 1; simulation alerts 8 `identity` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=1` |
 | EC2 Debian 13 amd64 (us-east-1): broken `wazuh-agent` repair + fresh combined install + auditd simulation | host `agent-debian-arm` (agent 112 `debian-amd`) | ✅ PASS — fixed half-installed `wazuh-agent` (dummy `wazuh-control` + non-hidden conffiles placeholder) and purged it; rerun installer exit 0; `unishield-agent`/`unishield-metric-agent`/`auditd` active+enabled; 42 rules loaded; legacy absent; localfile 1; simulation alerts `identity=8` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=19` |
+| EC2 Debian 13 amd64: full auditd use-case suite (all active keys + 4 syscall rules) | host `agent-debian-arm` (agent 112 `debian-amd`) | ✅ PASS — 16 active key groups in archives: identity 35, user_mgmt 4, group_mgmt 5, sudoers_change 4, privileged_exec 129, ssh_config 4, ssh_keys 1, cron_change 11, systemd_change 8, shell_config 6, audit_config 8, system_config 1, kernel_config 5, kernel_module 2, mount_change 2, time_change 1; audit alerts: identity 35 (`100210`), ssh_config 4 (`100211`), user_mgmt 4 (`100212`); 4 absent paths skipped by design (`/etc/rc.local`, `/etc/ld.so.preload`, `/etc/anacrontab`, `/etc/bashrc`) |
 
 ### EC2 auditd -> OpenSearch simulation (2026-12-20, UTC)
 
@@ -257,6 +258,42 @@ sudo groupadd u360audittest && sudo groupdel u360audittest
 sudo ausearch -k group_mgmt -ts recent | tail -20
 ```
 
+### Full auditd use-case suite (Debian 13 amd64, agent 112, 2026-12-20)
+
+Executed on `agent-debian-arm` (`ec2-13-218-171-241`) from
+`2026-12-20T08:34:40Z` to `08:34:59Z` with safe, cleaned-up actions:
+`touch` on watched files/dirs, temp user/group add-modify-delete, temp files
+under watched dirs, harmless `sudo`/`su`/`passwd`, `modprobe dummy`/`rmmod`,
+tmpfs mount/umount, and a read-only `adjtimex(2)` syscall (`syscall(159,NULL)`).
+
+| Key | Action exercised | Archives docs | Audit alerts |
+|-----|------------------|---------------|--------------|
+| `identity` | touch passwd/shadow/group/gshadow | 35 | 35 (`rule.id=100210`) |
+| `user_mgmt` | useradd + usermod + userdel | 4 | 4 (`100212`) |
+| `group_mgmt` | groupadd + groupmod + groupdel | 5 | 0 |
+| `sudoers_change` | touch `/etc/sudoers` + file in `/etc/sudoers.d` | 4 | 0 |
+| `privileged_exec` | `sudo`, `su`, `passwd -S root` | 129 | 0 |
+| `ssh_config` | touch `sshd_config` + file in `sshd_config.d` | 4 | 4 (`100211`) |
+| `ssh_keys` | touch `/root/.ssh/authorized_keys` | 1 | 0 |
+| `cron_change` | touch existing cron dirs/files + temp file in `/etc/cron.d` | 11 | 0 |
+| `systemd_change` | touch dirs + temp files in both systemd dirs | 8 | 0 |
+| `shell_config` | touch profile/profile.d/bash.bashrc + temp file | 6 | 0 |
+| `audit_config` | touch auditd.conf, rules.d, audit.rules, plugins.d + temp file | 8 | 0 |
+| `system_config` | touch `/etc/fstab` | 1 | 0 |
+| `kernel_config` | touch `/etc/modules`, `/etc/modprobe.d` + temp file | 5 | 0 |
+| `kernel_module` | `modprobe dummy` + `rmmod dummy` | 2 | 0 |
+| `mount_change` | mount + umount tmpfs | 2 | 0 |
+| `time_change` | direct syscall 159 (`adjtimex(NULL)`, no clock change) | 1 | 0 |
+| `startup_change` | `/etc/rc.local` absent → watch skipped | 0 | 0 |
+| `library_change` | `/etc/ld.so.preload` absent → watch skipped | 0 | 0 |
+
+**Result:** all **16 active key groups** (including all 4 syscall rules) emitted
+events and reached OpenSearch; `startup_change` and `library_change` have no
+loaded watch because their only path is absent on this host. `/etc/anacrontab`
+(cron_change) and `/etc/bashrc` (shell_config) are also absent, but those keys
+still fired through their other paths. Loaded baseline rules: 42 = 38 watches +
+4 syscall rules. Non-alerting keys are the manager-side detection gap in #46.
+
 ## 7. Work log
 
 - 2026-12-20: Started from the approved plan (auditd baseline automated in the
@@ -346,6 +383,12 @@ sudo ausearch -k group_mgmt -ts recent | tail -20
   archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`,
   `privileged_exec=1`. Note: installed arm64 package is still the older
   pre-rebrand build (service `wazuh-agent`); new arm64 DEB upload is #42.
+- 2026-12-20: Full auditd use-case suite on Debian 13 amd64 (`agent-debian-arm`,
+  agent 112): all 16 active keys reached `wazuh-archives-*` (counts above) and
+  audit alerts fired for `identity`/`ssh_config`/`user_mgmt`; 4 absent paths
+  skipped by design (`/etc/rc.local`, `/etc/ld.so.preload`, `/etc/anacrontab`,
+  `/etc/bashrc`). Note: `ctypes` glibc `adjtimex(None)` did not emit an event;
+  direct `syscall(159, NULL)` produced `key="time_change"` (no clock change).
 - Next: actual runtime auditd verification on remaining OS/arch VMs when access
   is available (arm64 Ubuntu, RHEL/CentOS/SLES/Kali); add manager-side
-  rules for non-identity keys (#46), then re-run OpenSearch alert checks.
+  rules for keys without alerts (#46), then re-run OpenSearch alert checks.

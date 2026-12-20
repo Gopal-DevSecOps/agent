@@ -444,6 +444,7 @@ full log: [`docs/auditd-soc-baseline.md`](./docs/auditd-soc-baseline.md).
 | Docker uninstall test Rocky 9 (`u360-r9-audit`) | `uninstall-all-agents.sh` over installed baseline | n/a | ✅ PASS — `dnf remove` removed `audit` + `unishield-agent-combined`; rules file/backup/files/users removed; no target packages remain |
 | EC2 Debian 13 arm64 (`us-east-1`) | runtime auditd `50-unishield360-soc.rules` + simulation | `081 ip-172-31-11-119` | ✅ PASS — auditd active/enabled, 42 rules loaded, legacy rules absent, localfile 1; alerts `identity=8` (100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=1` |
 | EC2 Debian 13 amd64 (`us-east-1`) | repaired half-installed `wazuh-agent` + rerun combined installer + simulation | `112 debian-amd` | ✅ PASS — all three services active+enabled; 42 rules; legacy absent; localfile 1; agent connected; alerts `identity=8`; archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=19` |
+| EC2 Debian 13 amd64 (`us-east-1`) | full auditd use-case suite (all active keys + 4 syscall rules) | `112 debian-amd` | ✅ PASS — 16 active keys in archives; alerts `identity=35` (`100210`), `ssh_config=4` (`100211`), `user_mgmt=4` (`100212`); 4 absent paths skipped (`rc.local`, `ld.so.preload`, `anacrontab`, `bashrc`) |
 | Docker broken-state uninstall (`u360-d13-audit`) | old `unishield-agent` installed, `/var/ossec` binaries/config deleted, then updated uninstaller | n/a | ✅ PASS — dummy `wazuh-control` + conffiles placeholder seeded, `apt purge OK`, no target packages/files/users remain |
 
 **Docker note:** `auditctl`/`auditd` cannot access the kernel audit netlink in
@@ -545,6 +546,7 @@ Full commands/results: [`docs/2026-12-15-full-matrix-test-report.md`](./docs/202
 | 2026-12-20 | UNINSTALL | Docker Debian 13 + Rocky 9 amd64 | n/a | ✅ PASS | `uninstall-all-agents.sh` purged agent + auditd/audit, cleared rules, removed rules file/backup/files/users; summary reports no target packages |
 | 2026-12-20 | AUDIT-ARM64 | Debian 13 arm64 EC2 (us-east-1) | `ip-172-31-11-119` (081) | ✅ PASS | runtime auditd baseline fixed (42 rules, legacy removed, localfile 1); OpenSearch alerts identity=8; archives group_mgmt=2, sudoers_change=2, privileged_exec=1 |
 | 2026-12-20 | AUDIT-AMD64 | Debian 13 amd64 EC2 (us-east-1), repaired `wazuh-agent` state | `debian-amd` (112) | ✅ PASS | installer rerun exit 0; 3 services active+enabled; 42 rules; localfile 1; alerts identity=8; archives group_mgmt=2, sudoers_change=2, privileged_exec=19 |
+| 2026-12-20 | AUDIT-ALL-KEYS | Debian 13 amd64 EC2 (us-east-1) full use-case suite | `debian-amd` (112) | ✅ PASS | 16 active keys in archives (incl. kernel_module/mount_change/time_change); alerts identity=35, ssh_config=4, user_mgmt=4; 4 absent paths skipped; total 42 rules |
 | 2026-12-20 | UNINSTALL-BROKEN | Docker Debian 13 broken old-agent state | n/a | ✅ PASS | non-installed dpkg state detected; dummy `wazuh-control` + conffiles placeholder allowed clean purge; no packages/files/users remain |
 
 ---
