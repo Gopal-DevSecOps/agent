@@ -442,6 +442,7 @@ full log: [`docs/auditd-soc-baseline.md`](./docs/auditd-soc-baseline.md).
 | Docker Rocky 9 amd64 (`u360-r9-audit`) | combined RPM + dnf audit 3.1.5 | `111 u360-audit-r9` | ✅ PASS (config) — combined RPM + audit installed, rules file written, localfile 1, agent connected; Docker runtime blocked |
 | Docker uninstall test Debian 13 (`u360-d13-audit`) | `uninstall-all-agents.sh` over installed baseline | n/a | ✅ PASS — `apt-get purge` removed `auditd` + `unishield-agent-combined`; rules file, backup, files, users removed; no target packages remain |
 | Docker uninstall test Rocky 9 (`u360-r9-audit`) | `uninstall-all-agents.sh` over installed baseline | n/a | ✅ PASS — `dnf remove` removed `audit` + `unishield-agent-combined`; rules file/backup/files/users removed; no target packages remain |
+| EC2 Debian 13 arm64 (`us-east-1`) | runtime auditd `50-unishield360-soc.rules` + simulation | `081 ip-172-31-11-119` | ✅ PASS — auditd active/enabled, 42 rules loaded, legacy rules absent, localfile 1; alerts `identity=8` (100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=1` |
 
 **Docker note:** `auditctl`/`auditd` cannot access the kernel audit netlink in
 Docker Desktop even with `--privileged`; all four containers showed
@@ -540,6 +541,7 @@ Full commands/results: [`docs/2026-12-15-full-matrix-test-report.md`](./docs/202
 | 2026-12-20 | AUDIT | Docker Ubuntu 22.04 / Debian 12 / Debian 13 / Rocky 9 amd64 | `u360-audit-u2204` (108), `u360-audit-deb12` (109), `u360-audit-deb13` (110), `u360-audit-r9` (111) | ✅ PASS (config) | auditd package installed, rules file written, localfile 1, agent/Logstash connected; Docker kernel audit netlink blocked (runtime pending VM) |
 | 2026-12-20 | AUDIT-ACCESS | Rocky x86_64 / Rocky aarch64 / Ubuntu arm64 EC2 | n/a | ⚠️ blocked | timeout / SSH publickey denied / port 22 timeout; runtime setup needs access |
 | 2026-12-20 | UNINSTALL | Docker Debian 13 + Rocky 9 amd64 | n/a | ✅ PASS | `uninstall-all-agents.sh` purged agent + auditd/audit, cleared rules, removed rules file/backup/files/users; summary reports no target packages |
+| 2026-12-20 | AUDIT-ARM64 | Debian 13 arm64 EC2 (us-east-1) | `ip-172-31-11-119` (081) | ✅ PASS | runtime auditd baseline fixed (42 rules, legacy removed, localfile 1); OpenSearch alerts identity=8; archives group_mgmt=2, sudoers_change=2, privileged_exec=1 |
 
 ---
 

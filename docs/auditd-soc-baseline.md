@@ -162,6 +162,7 @@ Self-verify output (all green):
 | Debian 12 amd64 Docker: auditd install/rules/localfile | Docker `u360-d12-audit` | ✅ PASS (config) — auditd 3.0.9 installed, rules file written, localfile 1, agent 109 connected; runtime blocked by Docker |
 | Debian 13 amd64 Docker: auditd install/rules/localfile | Docker `u360-d13-audit` | ✅ PASS (config) — auditd 4.0.2 installed, rules file written, localfile 1, agent 110 connected; runtime blocked by Docker |
 | Rocky Linux 9 amd64 Docker: RPM + audit install/rules/localfile | Docker `u360-r9-audit` | ✅ PASS (config) — combined RPM + audit 3.1.5 installed, rules file written, localfile 1, agent 111 connected; runtime blocked by Docker |
+| EC2 Debian 13 arm64 (us-east-1): runtime auditd baseline + OpenSearch | host `ip-172-31-11-119` (agent 081) | ✅ PASS — auditd active/enabled, 42 rules loaded, legacy `audit-wazuh` rules absent, `50-unishield360-soc.rules` 0640, localfile 1; simulation alerts 8 `identity` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=1` |
 
 ### EC2 auditd -> OpenSearch simulation (2026-12-20, UTC)
 
@@ -319,6 +320,15 @@ sudo ausearch -k group_mgmt -ts recent | tail -20
   and `/root/auditd-backup`, then verifies no target package/user/unit/files
   remain. Tested in Docker Debian 13 and Rocky 9 containers: exit 0, `koi target
   package installed nahi`, wazuh/metricbeat users removed, audit files gone.
+- 2026-12-20: Debian 13 arm64 EC2 (`ip-172-31-11-119`, agent 081) runtime
+  auditd fix applied: backed up `/etc/audit/rules.d`, moved legacy
+  `siem-base.rules` to `/root/auditd-backup/`, wrote
+  `50-unishield360-soc.rules` (56 lines, 0640), `augenrules --load` ->
+  `auditd` active/enabled, 42 rules loaded, legacy `audit-wazuh` rules absent,
+  localfile 1. Simulation at `08:08:07Z`: alerts `identity=8` (rule 100210);
+  archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`,
+  `privileged_exec=1`. Note: installed arm64 package is still the older
+  pre-rebrand build (service `wazuh-agent`); new arm64 DEB upload is #42.
 - Next: actual runtime auditd verification on remaining OS/arch VMs when access
-  is available (arm64 Ubuntu/Rocky, RHEL/CentOS/SLES/Kali); add manager-side
+  is available (arm64 Ubuntu, RHEL/CentOS/SLES/Kali); add manager-side
   rules for non-identity keys (#46), then re-run OpenSearch alert checks.
