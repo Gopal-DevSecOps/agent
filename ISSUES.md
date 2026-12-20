@@ -85,6 +85,8 @@ All fixed and validated: generated scripts parse with the PowerShell AST parser
 | 54 | High | CentOS Stream 9 clean reinstall failed: `package unishield-agent-combined... does not verify: Payload SHA256 ALT digest: BAD`; then SSH banner exchange timed out | RPM download/transaction got corrupted after uninstall; host became unreachable during retry | Retry download/install when SSH recovers; add download retry/hash check if it repeats. Host currently has **no agent installed** after successful uninstall | **Open (host unreachable)** |
 | 55 | Medium | SLES 16.1 clean upgrade blocked after sudo timestamp expired | `ec2-user` sudo requires password; old RPM remains installed, new GPLv2+/unishield RPM not applied yet | Configure NOPASSWD sudoers or provide password/root console, then run uninstall + fresh install | **Open (sudo access)** |
 
+| 56 | High | OpenSearch archive/alert ingestion appears stalled after `2026-12-20T11:04:32Z` (latest doc still agent 020; new RHEL 10/CentOS/Rocky simulation events after 11:45 not visible) | Central manager/Logstash/OpenSearch pipeline issue (not agent local auditd; local use-case suites PASS) | Check Wazuh manager/Logstash/OpenSearch pipeline and disk; re-query agents 124-128 after recovery | **Open (central pipeline)** |
+
 ---
 
 ## 3. Security findings
