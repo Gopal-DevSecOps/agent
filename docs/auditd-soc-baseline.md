@@ -442,7 +442,14 @@ Repro script: [`scripts/auditd-use-cases.sh`](../scripts/auditd-use-cases.sh)
   Local portal (`100.85.19.10:3096`) now serves these sizes live; issue #53
   packaging side fixed, existing RPM hosts still run old pre-rebuild package
   until reinstall/upgrade.
-- Next: actual runtime auditd verification on remaining OS/arch VMs when access
-  is available (arm64 Ubuntu/Rocky/RHEL/CentOS/SLES, Kali); fix UBI public repo
-  `audit` package limitation on real RHEL; add manager-side rules for keys
-  without alerts (#46), then re-run OpenSearch alert checks.
+- 2026-12-20: New-RPM clean reinstall: RHEL 10.3 amd64/aarch64 (agents 125
+  `u360-rhel10-amd64-v2`, 126 `u360-rhel10-arm-v2`) and Rocky 9.9 x86/aarch64
+  (124 `u360-rocky9-x86-new`, 127 `u360-rocky9-arm-v2`) now run
+  `unishield-agent.service`, License `GPLv2+ and ASL 2.0`, auditd active with
+  42 rules, connected. CentOS Stream 9 uninstall succeeded but fresh dnf install
+  failed on RPM payload digest (`BAD`), then SSH became unreachable (#54; no
+  agent installed). SLES 16.1 upgrade blocked by sudo password/timestamp (#55;
+  old package remains).
+- Next: retry CentOS new-RPM install when SSH recovers and apply SLES upgrade
+  with working sudo/root; continue remaining OS/arch auditd runtime checks and
+  manager-side alert rules (#46).

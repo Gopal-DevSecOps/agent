@@ -82,6 +82,9 @@ All fixed and validated: generated scripts parse with the PowerShell AST parser
 
 | 53 | High | Portal RPM artifacts still ship `License: Proprietary` and stock `wazuh-agent.service` (no `unishield-agent.service`) | `rpm -qp` on both `unishield-agent-combined-4.14.7+7.10.2-1.x86_64.rpm` and `.aarch64.rpm` shows `LICENSE=Proprietary`; RHEL 10 / Rocky / SLES / CentOS installs run `wazuh-agent.service` instead of `unishield-agent.service` | Rebuild RPMs with the updated rebrand/license builder (`License: GPLv2+ and ASL 2.0`, injected `unishield-agent.service`) and upload to portal `unishield360/downloads/`; install/uninstall scripts already handle the legacy unit. **Fixed: rebuilt x86_64 + aarch64 with `packaging/build-rpm.sh`; portal live now serves 29,516,920 / 27,441,424-byte RPMs; existing RPM hosts need reinstall/upgrade** |
 
+| 54 | High | CentOS Stream 9 clean reinstall failed: `package unishield-agent-combined... does not verify: Payload SHA256 ALT digest: BAD`; then SSH banner exchange timed out | RPM download/transaction got corrupted after uninstall; host became unreachable during retry | Retry download/install when SSH recovers; add download retry/hash check if it repeats. Host currently has **no agent installed** after successful uninstall | **Open (host unreachable)** |
+| 55 | Medium | SLES 16.1 clean upgrade blocked after sudo timestamp expired | `ec2-user` sudo requires password; old RPM remains installed, new GPLv2+/unishield RPM not applied yet | Configure NOPASSWD sudoers or provide password/root console, then run uninstall + fresh install | **Open (sudo access)** |
+
 ---
 
 ## 3. Security findings
