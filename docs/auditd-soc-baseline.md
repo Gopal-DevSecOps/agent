@@ -435,6 +435,10 @@ Repro script: [`scripts/auditd-use-cases.sh`](../scripts/auditd-use-cases.sh)
   not NOPASSWD/timestamp expires (#51); use-case local slice false-FAILed after
   audit.log rotation, fixed by inode/size rotation detection in script; Rocky
   `root` SSH login is rejected (use `rocky` + sudo).
+- 2026-12-20: Confirmed portal RPM artifacts (`x86_64` + `aarch64`) are still
+  old packaging: `License: Proprietary` and only `wazuh-agent.service`; logged
+  as issue #53 (installer/uninstaller handle the legacy unit; rebuild + portal
+  upload pending).
 - Next: actual runtime auditd verification on remaining OS/arch VMs when access
   is available (arm64 Ubuntu/Rocky/RHEL/CentOS/SLES, Kali); fix UBI public repo
   `audit` package limitation on real RHEL; add manager-side rules for keys

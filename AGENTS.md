@@ -80,7 +80,9 @@ runtime audit rules, removes `50-unishield360-soc.rules`/legacy `siem-base.rules
 + `/root/auditd-backup`, and purges `auditd`/`audit`/`audit-rules` along with agent packages
 (verified Docker Debian 13 + Rocky 9, including simulated broken `wazuh-agent`
 state; seeds missing `wazuh-control`/conffiles placeholder and falls back to
-`dpkg --purge --force-all`).
+`dpkg --purge --force-all`). Current portal RPM artifacts still ship License
+Proprietary + `wazuh-agent.service`; tracked as issue #53 (rebuild/upload pending;
+scripts handle the legacy unit).
 
 `packaging/` builds the combined RPM/DEB. `unishield360/downloads/` holds the
 installers (git-ignored, hosted separately).

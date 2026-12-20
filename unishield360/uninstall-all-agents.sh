@@ -59,6 +59,10 @@ for s in $SERVICES; do
   if command -v service >/dev/null 2>&1 && service "$s" status >/dev/null 2>&1; then
     service "$s" stop 2>/dev/null && log "service stop $s"
   fi
+  if systemctl is-active --quiet "$s" 2>/dev/null; then
+    systemctl stop "$s" 2>/dev/null || service "$s" stop 2>/dev/null || true
+    log "post-disable stop attempt $s"
+  fi
 done
 
 # ============ 2) PROCESSES kill ============
@@ -124,9 +128,12 @@ else
       fi
       apt-get autoremove -y >>"$LOG" 2>&1 || true
       ;;
-    dnf)  dnf remove -y $FOUND_PKGS >>"$LOG" 2>&1 && log "dnf remove OK" || log "dnf remove had errors (see log)" ;;
-    yum)  yum remove -y $FOUND_PKGS >>"$LOG" 2>&1 && log "yum remove OK" || log "yum remove had errors (see log)" ;;
-    zypper) zypper -n remove $FOUND_PKGS >>"$LOG" 2>&1 && log "zypper remove OK" || log "zypper remove had errors (see log)" ;;
+    dnf)
+      if dnf remove -y $FOUND_PKGS >>"$LOG" 2>&1; then log "dnf remove OK"; else log "dnf remove had errors - fallback rpm -e --nodeps"; for p in $FOUND_PKGS; do rpm -e --nodeps "$p" >>"$LOG" 2>&1 && log "rpm -e --nodeps $p" || log "rpm fallback failed $p"; done; fi ;;
+    yum)
+      if yum remove -y $FOUND_PKGS >>"$LOG" 2>&1; then log "yum remove OK"; else log "yum remove had errors - fallback rpm -e --nodeps"; for p in $FOUND_PKGS; do rpm -e --nodeps "$p" >>"$LOG" 2>&1 && log "rpm -e --nodeps $p" || log "rpm fallback failed $p"; done; fi ;;
+    zypper)
+      if zypper -n remove $FOUND_PKGS >>"$LOG" 2>&1; then log "zypper remove OK"; else log "zypper remove had errors - fallback rpm -e --nodeps"; for p in $FOUND_PKGS; do rpm -e --nodeps "$p" >>"$LOG" 2>&1 && log "rpm -e --nodeps $p" || log "rpm fallback failed $p"; done; fi ;;
     rpm)
       for p in $FOUND_PKGS; do rpm -e "$p" >>"$LOG" 2>&1 && log "rpm -e $p" || log "rpm -e $p failed"; done
       ;;

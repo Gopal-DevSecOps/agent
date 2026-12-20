@@ -533,6 +533,9 @@ blocked on access.
 | Auditd runtime | Ubuntu 22.04, Debian 12, Rocky 9, CentOS 9, SLES 15 | Docker blocks kernel audit netlink; use VMs/EC2 |
 | Auditd RHEL | UBI9 public repo missing `audit` package | Test on fully subscribed RHEL/eligible repo |
 | Manager rules | Alert docs missing for several active keys (#46) | Add manager-side rules; archives already receive all keys |
+| RPM packaging/upload | Portal RPMs still `License: Proprietary` + stock `wazuh-agent.service` (#53) | Rebuild x86_64/aarch64 RPMs with license/rebrand fixes and upload; installer handles legacy unit |
+| SLES root access | `ec2-user` sudo not NOPASSWD; timestamp expired after batch (#51) | Configure NOPASSWD sudoers or use password/root console for future root checks |
+| Rocky login | `root` SSH rejected (#52) | Use `rocky@` + sudo |
 
 ---
 
