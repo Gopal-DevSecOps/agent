@@ -187,6 +187,28 @@ if [ "$HAS_AGENT" = "1" ] && [ "$AUDIT" = "1" ]; then
       mkdir -p /root/auditd-backup
       cp -a /etc/audit/rules.d /root/auditd-backup/rules.d 2>/dev/null || true
     fi
+    # Retention: distro default 8 MB x 5 = ~40 MB is too small for 2-day history.
+    # Raise to 128 MB x 8 = ~1 GB local cap and keep the original config.
+    if [ -f /etc/audit/auditd.conf ]; then
+      if [ ! -f /root/auditd-backup/auditd.conf.orig ]; then
+        cp -a /etc/audit/auditd.conf /root/auditd-backup/auditd.conf.orig 2>/dev/null || true
+      fi
+      if grep -Eq '^[[:space:]]*max_log_file[[:space:]]*=' /etc/audit/auditd.conf; then
+        sed -i -E 's|^[[:space:]]*max_log_file[[:space:]]*=.*|max_log_file = 128|' /etc/audit/auditd.conf
+      else
+        printf '\nmax_log_file = 128\n' >> /etc/audit/auditd.conf
+      fi
+      if grep -Eq '^[[:space:]]*num_logs[[:space:]]*=' /etc/audit/auditd.conf; then
+        sed -i -E 's|^[[:space:]]*num_logs[[:space:]]*=.*|num_logs = 8|' /etc/audit/auditd.conf
+      else
+        printf 'num_logs = 8\n' >> /etc/audit/auditd.conf
+      fi
+      if grep -Eq '^[[:space:]]*max_log_file_action[[:space:]]*=' /etc/audit/auditd.conf; then
+        sed -i -E 's|^[[:space:]]*max_log_file_action[[:space:]]*=.*|max_log_file_action = ROTATE|' /etc/audit/auditd.conf
+      else
+        printf 'max_log_file_action = ROTATE\n' >> /etc/audit/auditd.conf
+      fi
+    fi
     audit_add_watch() {
       p="$1"; perm="$2"; key="$3"
       [ -e "$p" ] || return 0
