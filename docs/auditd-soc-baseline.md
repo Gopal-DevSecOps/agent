@@ -162,6 +162,10 @@ Self-verify output (all green):
 | Debian 12 amd64 Docker: auditd install/rules/localfile | Docker `u360-d12-audit` | ✅ PASS (config) — auditd 3.0.9 installed, rules file written, localfile 1, agent 109 connected; runtime blocked by Docker |
 | Debian 13 amd64 Docker: auditd install/rules/localfile | Docker `u360-d13-audit` | ✅ PASS (config) — auditd 4.0.2 installed, rules file written, localfile 1, agent 110 connected; runtime blocked by Docker |
 | Rocky Linux 9 amd64 Docker: RPM + audit install/rules/localfile | Docker `u360-r9-audit` | ✅ PASS (config) — combined RPM + audit 3.1.5 installed, rules file written, localfile 1, agent 111 connected; runtime blocked by Docker |
+| CentOS Stream 9 amd64 Docker: RPM + audit install/rules/localfile | Docker `u360-centos9-audit` | ✅ PASS (config) — combined RPM + audit 3.1.5 installed, rules file written, localfile 1, agent 114 connected; runtime blocked by Docker |
+| SLES 15 amd64 Docker: RPM + zypper audit install/rules/localfile | Docker `u360-sles15-audit` | ✅ PASS (config) — combined RPM + audit 3.0.6 installed, rules file written, localfile 1, agent 115 + Logstash connected; runtime blocked by Docker |
+| UBI 9 amd64 Docker: RHEL-like package + dnf audit | Docker `u360-ubi9-audit` | ⚠️ PARTIAL — combined RPM + agent 113 connected; `dnf install audit` no match in public UBI9 repo, auditd skipped, localfile 0; real RHEL repo needed |
+| Kali amd64 Docker: combined DEB + apt auditd | Docker build `u360-kali-systemd` | ⚠️ BLOCKED — Kali systemd 262 requires cgroup v2; Docker Desktop cgroup v1 exits 255; independent Docker/systemd-v2 or VM pending |
 | EC2 Debian 13 arm64 (us-east-1): runtime auditd baseline + OpenSearch | host `ip-172-31-11-119` (agent 081) | ✅ PASS — auditd active/enabled, 42 rules loaded, legacy `audit-wazuh` rules absent, `50-unishield360-soc.rules` 0640, localfile 1; simulation alerts 8 `identity` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=1` |
 | EC2 Debian 13 amd64 (us-east-1): broken `wazuh-agent` repair + fresh combined install + auditd simulation | host `agent-debian-arm` (agent 112 `debian-amd`) | ✅ PASS — fixed half-installed `wazuh-agent` (dummy `wazuh-control` + non-hidden conffiles placeholder) and purged it; rerun installer exit 0; `unishield-agent`/`unishield-metric-agent`/`auditd` active+enabled; 42 rules loaded; legacy absent; localfile 1; simulation alerts `identity=8` (rule 100210); archives `identity=8`, `group_mgmt=2`, `sudoers_change=2`, `privileged_exec=19` |
 | EC2 Debian 13 amd64: full auditd use-case suite (all active keys + 4 syscall rules) | host `agent-debian-arm` (agent 112 `debian-amd`) | ✅ PASS — 16 active key groups in archives: identity 35, user_mgmt 4, group_mgmt 5, sudoers_change 4, privileged_exec 129, ssh_config 4, ssh_keys 1, cron_change 11, systemd_change 8, shell_config 6, audit_config 8, system_config 1, kernel_config 5, kernel_module 2, mount_change 2, time_change 1; audit alerts: identity 35 (`100210`), ssh_config 4 (`100211`), user_mgmt 4 (`100212`); 4 absent paths skipped by design (`/etc/rc.local`, `/etc/ld.so.preload`, `/etc/anacrontab`, `/etc/bashrc`) |
@@ -391,6 +395,18 @@ Repro script: [`scripts/auditd-use-cases.sh`](../scripts/auditd-use-cases.sh)
   skipped by design (`/etc/rc.local`, `/etc/ld.so.preload`, `/etc/anacrontab`,
   `/etc/bashrc`). Note: `ctypes` glibc `adjtimex(None)` did not emit an event;
   direct `syscall(159, NULL)` produced `key="time_change"` (no clock change).
+- 2026-12-20: Additional pending-OS Docker config runs: CentOS Stream 9 amd64
+  (`audit` 3.1.5, agent 114) and SLES 15 amd64 (`audit` 3.0.6 via zypper, agent
+  115 + Logstash) passed config with rules file + localfile 1, runtime blocked by
+  Docker. UBI9 agent 113 installed/connected but `dnf install audit` unavailable
+  in public UBI9 repo (`audit=1` skipped, localfile 0). Kali image build hit
+  systemd 262 requiring cgroup v2 vs Docker Desktop cgroup v1 (exit 255); Kali
+  independent Docker rerun pending.
+- 2026-12-20: Added reusable full use-case simulation script
+  `scripts/auditd-use-cases.sh`; validated on Debian 13 amd64 EC2 (agent 112):
+  `RESULT=PASS`, active-key checks all non-zero (time_change via raw
+  `syscall(159,NULL)`), 4 absent paths reported skipped.
 - Next: actual runtime auditd verification on remaining OS/arch VMs when access
-  is available (arm64 Ubuntu, RHEL/CentOS/SLES/Kali); add manager-side
-  rules for keys without alerts (#46), then re-run OpenSearch alert checks.
+  is available (arm64 Ubuntu/Rocky/RHEL/CentOS/SLES, Kali); fix UBI public repo
+  `audit` package limitation on real RHEL; add manager-side rules for keys
+  without alerts (#46), then re-run OpenSearch alert checks.
