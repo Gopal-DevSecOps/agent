@@ -3,8 +3,8 @@
 This document lists exactly what the UniShield360 Linux agent installer turns on
 for auditd. It matches the current code in:
 
-- `unishield360/install.sh.template` (auditd block, lines ~157–269)
-- `unishield360/deploy-agent.html` (`AUDIT_WATCHES`, `AUDIT_SYSCALLS`, `linuxAuditPatch()`)
+- `unishield360/install.sh.template` (auditd block, lines ~157–300)
+- `unishield360/deploy-agent.html` (`AUDIT_WATCHES`, `AUDIT_SYSCALLS`, `AUDIT_EXTRA_WATCHES`, `AUDIT_EXTRA_SYSCALLS`, `linuxAuditPatch()`)
 
 The auditd step is **enabled by default for every Linux package that contains
 the agent**. The deploy page has no Auditd toggle/checkbox and always sends
@@ -33,9 +33,10 @@ the agent**. The deploy page has no Auditd toggle/checkbox and always sends
 
 The installer does **not** change `/etc/audit/auditd.conf`; only the rules file is
 added. The Linux `unishield360/uninstall-all-agents.sh` script removes the
-baseline rules file/backup, legacy SIEM audit rules, and purges the
-`auditd`/`audit`/`audit-rules` package(s) as part of a full uninstall (it also
-repairs broken/partial dpkg states before purge).
+baseline rules file, the legacy/manual `51-unishield360-extra.rules` file,
+`siem-base.rules`, and the backup, and purges the `auditd`/`audit`/`audit-rules`
+package(s) as part of a full uninstall (it also repairs broken/partial dpkg
+states before purge).
 
 ---
 
@@ -108,6 +109,33 @@ Permission meaning:
 
 Count: **15 keys / 42 path entries** (when every path exists).
 
+### Extended watches (issue #46 follow-up)
+
+Written to the same `50-unishield360-soc.rules` file, after the baseline, also
+only for paths that exist. These keys require their own manager XML rules
+(`100250`–`100262` in the manager's `zzz_g_auditd.xml`); the installer still does
+not ship manager rules.
+
+| Key | Permissions | Paths |
+|-----|-------------|-------|
+| `pam_config` | `wa` | `/etc/pam.d` |
+| `network_config` | `wa` | `/etc/hosts`, `/etc/resolv.conf`, `/etc/nsswitch.conf` |
+| `shadow_read` | `r` | `/etc/shadow` |
+| `passwd_read` | `r` | `/etc/passwd` |
+| `sudoers_read` | `r` | `/etc/sudoers` |
+| `ssh_key_read` | `r` | `/root/.ssh/authorized_keys`, `/root/.ssh/id_rsa`, `/root/.ssh/id_ecdsa`, `/root/.ssh/id_ed25519` |
+| `web_config` | `wa` | `/etc/nginx`, `/etc/httpd`, `/etc/apache2` |
+| `docker_config` | `wa` | `/etc/docker` |
+
+Extended total: **8 keys / 15 path entries** (when every path exists). Combined
+with the baseline: **23 keys / 57 path entries** + 12 syscall rules = up to 69
+loaded rules on a host where every path exists.
+
+> **Noise note:** read watches (`shadow_read`, `passwd_read`, `sudoers_read`,
+> `ssh_key_read`) and the permission/exec rules can be high-volume on busy hosts
+> (package updates, logins, NSS lookups). Validate on one host first and tune
+> levels/ignore rules before a fleet-wide rollout.
+
 ### Why these groups
 
 | Area | Security purpose |
@@ -124,7 +152,7 @@ Count: **15 keys / 42 path entries** (when every path exists).
 
 ## 5. Syscall rules (64-bit only)
 
-Four rules are always written:
+Four baseline rules are always written:
 
 ```text
 -a always,exit -F arch=b64 -S init_module -S finit_module -k kernel_module
@@ -133,14 +161,31 @@ Four rules are always written:
 -a always,exit -F arch=b64 -S adjtimex -S settimeofday -k time_change
 ```
 
+Eight extended syscall rules are also always written:
+
+```text
+-a always,exit -F arch=b64 -S setuid -S setgid -k setuid_sim
+-a always,exit -F arch=b64 -S chmod -S fchmod -S fchmodat -S chown -S fchown -S lchown -S fchownat -k file_permission
+-a always,exit -F arch=b64 -S ptrace -k ptrace_sim
+-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/id -k cmd_exec
+-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/whoami -k cmd_exec
+-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/nc -k cmd_exec
+-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/ncat -k cmd_exec
+-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/socat -k cmd_exec
+```
+
 | Key | Syscalls | Purpose |
 |-----|----------|---------|
 | `kernel_module` | `init_module`, `finit_module`, `delete_module` | Kernel module load/unload |
 | `mount_change` | `mount`, `umount2` | Filesystem mount/unmount |
 | `time_change` | `adjtimex`, `settimeofday` | System time changes |
+| `setuid_sim` | `setuid`, `setgid` | Privilege/setuid transitions |
+| `file_permission` | `chmod`, `fchmod`, `fchmodat`, `chown`, `fchown`, `lchown`, `fchownat` | File ownership/permission changes |
+| `ptrace_sim` | `ptrace` | Process memory access / injection |
+| `cmd_exec` | `execve` (filtered by `exe=`) | Execution of watched binaries (`id`, `whoami`, `nc`, `ncat`, `socat`) |
 
 Only `arch=b64` rules are emitted. There are no 32-bit (`arch=b32`) rules and no
-full `execve` auditing.
+full unfiltered `execve` auditing (only the five watched binaries above).
 
 ---
 
@@ -184,7 +229,7 @@ Four absent paths were skipped by design: `/etc/anacrontab` (cron_change),
 
 - `-e 2` (immutable audit configuration) — deliberately not set.
 - 32-bit syscall rules (`arch=b32`).
-- Full command-line/`execve` auditing.
+- Full unfiltered `execve` auditing (only the small `exe=` watch list above).
 - TTY keystroke logging.
 - Auditd configuration changes (`/etc/audit/auditd.conf` is left as shipped).
 - Custom Wazuh decoder/rule files for audit keys.
@@ -225,8 +270,8 @@ sudo ausearch -k kernel_module -ts recent
 Expected after a healthy install:
 
 - `auditd` is `active` and `enabled`.
-- `auditctl -l` shows the path watches that exist on that host plus the four
-  syscall rules.
+- `auditctl -l` shows the path watches that exist on that host (baseline +
+  extended) plus the twelve syscall rules.
 - `ossec audit localfile` count is exactly `1`.
 - No `-e 2` line exists in the rules file.
 

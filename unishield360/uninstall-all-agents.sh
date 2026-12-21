@@ -36,9 +36,10 @@ log "===== AUDITD ====="
 if command -v auditctl >/dev/null 2>&1; then
   auditctl -D >>"$LOG" 2>&1 && log "auditctl: runtime rules cleared" || log "auditctl -D warn"
 fi
-for f in /etc/audit/rules.d/50-unishield360-soc.rules /etc/audit/rules.d/siem-base.rules; do
+for f in /etc/audit/rules.d/50-unishield360-soc.rules /etc/audit/rules.d/51-unishield360-extra.rules /etc/audit/rules.d/siem-base.rules; do
   [ -f "$f" ] || continue
   if [ "$f" = "/etc/audit/rules.d/50-unishield360-soc.rules" ] || \
+     [ "$f" = "/etc/audit/rules.d/51-unishield360-extra.rules" ] || \
      grep -qE 'audit-wazuh-|setup-auditd\.sh|UniShield360 SOC' "$f" 2>/dev/null; then
     rm -f "$f" && log "deleted $f" || log "FAILED $f"
   fi
@@ -197,7 +198,7 @@ done
 if [ -z "${REMAIN// /}" ]; then log "koi target package installed nahi"; else log "BAKI packages:$REMAIN"; fi
 log "-- files --"
 for d in /var/ossec /etc/metricbeat /usr/share/metricbeat-oss /var/log/metricbeat \
-         /etc/audit/rules.d/50-unishield360-soc.rules /root/auditd-backup; do
+         /etc/audit/rules.d/50-unishield360-soc.rules /etc/audit/rules.d/51-unishield360-extra.rules /root/auditd-backup; do
   [ -e "$d" ] && log "BAKI file: $d"
 done
 log "-- user --"

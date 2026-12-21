@@ -278,6 +278,31 @@ if [ "$HAS_AGENT" = "1" ] && [ "$AUDIT" = "1" ]; then
       printf '%s\n' '-a always,exit -F arch=b64 -S delete_module -k kernel_module'
       printf '%s\n' '-a always,exit -F arch=b64 -S mount -S umount2 -k mount_change'
       printf '%s\n' '-a always,exit -F arch=b64 -S adjtimex -S settimeofday -k time_change'
+      printf '%s\n' '## Extended auditd keys (PAM, network, credential access, web/docker config)'
+      audit_add_watch /etc/pam.d wa pam_config
+      audit_add_watch /etc/hosts wa network_config
+      audit_add_watch /etc/resolv.conf wa network_config
+      audit_add_watch /etc/nsswitch.conf wa network_config
+      audit_add_watch /etc/shadow r shadow_read
+      audit_add_watch /etc/passwd r passwd_read
+      audit_add_watch /etc/sudoers r sudoers_read
+      audit_add_watch /root/.ssh/authorized_keys r ssh_key_read
+      audit_add_watch /root/.ssh/id_rsa r ssh_key_read
+      audit_add_watch /root/.ssh/id_ecdsa r ssh_key_read
+      audit_add_watch /root/.ssh/id_ed25519 r ssh_key_read
+      audit_add_watch /etc/nginx wa web_config
+      audit_add_watch /etc/httpd wa web_config
+      audit_add_watch /etc/apache2 wa web_config
+      audit_add_watch /etc/docker wa docker_config
+      printf '%s\n' '## Extended syscall rules (setuid/setgid, file permission, ptrace, watched execs)'
+      printf '%s\n' '-a always,exit -F arch=b64 -S setuid -S setgid -k setuid_sim'
+      printf '%s\n' '-a always,exit -F arch=b64 -S chmod -S fchmod -S fchmodat -S chown -S fchown -S lchown -S fchownat -k file_permission'
+      printf '%s\n' '-a always,exit -F arch=b64 -S ptrace -k ptrace_sim'
+      printf '%s\n' '-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/id -k cmd_exec'
+      printf '%s\n' '-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/whoami -k cmd_exec'
+      printf '%s\n' '-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/nc -k cmd_exec'
+      printf '%s\n' '-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/ncat -k cmd_exec'
+      printf '%s\n' '-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/socat -k cmd_exec'
     } > "$AUDIT_RULES_FILE"
     chmod 0640 "$AUDIT_RULES_FILE"
     echo "Audit rules written: $AUDIT_RULES_FILE"

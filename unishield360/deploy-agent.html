@@ -544,6 +544,28 @@ var AUDIT_SYSCALLS = [
   "-a always,exit -F arch=b64 -S mount -S umount2 -k mount_change",
   "-a always,exit -F arch=b64 -S adjtimex -S settimeofday -k time_change"
 ];
+// Extended auditd keys (PAM, network, credential access, web/docker config).
+var AUDIT_EXTRA_WATCHES = [
+  { perm: "wa", key: "pam_config", paths: ["/etc/pam.d"] },
+  { perm: "wa", key: "network_config", paths: ["/etc/hosts", "/etc/resolv.conf", "/etc/nsswitch.conf"] },
+  { perm: "r",  key: "shadow_read", paths: ["/etc/shadow"] },
+  { perm: "r",  key: "passwd_read", paths: ["/etc/passwd"] },
+  { perm: "r",  key: "sudoers_read", paths: ["/etc/sudoers"] },
+  { perm: "r",  key: "ssh_key_read", paths: ["/root/.ssh/authorized_keys", "/root/.ssh/id_rsa", "/root/.ssh/id_ecdsa", "/root/.ssh/id_ed25519"] },
+  { perm: "wa", key: "web_config", paths: ["/etc/nginx", "/etc/httpd", "/etc/apache2"] },
+  { perm: "wa", key: "docker_config", paths: ["/etc/docker"] }
+];
+// Extended syscall rules (setuid/setgid, file permission, ptrace, watched execs).
+var AUDIT_EXTRA_SYSCALLS = [
+  "-a always,exit -F arch=b64 -S setuid -S setgid -k setuid_sim",
+  "-a always,exit -F arch=b64 -S chmod -S fchmod -S fchmodat -S chown -S fchown -S lchown -S fchownat -k file_permission",
+  "-a always,exit -F arch=b64 -S ptrace -k ptrace_sim",
+  "-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/id -k cmd_exec",
+  "-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/whoami -k cmd_exec",
+  "-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/nc -k cmd_exec",
+  "-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/ncat -k cmd_exec",
+  "-a always,exit -F arch=b64 -S execve -F exe=/usr/bin/socat -k cmd_exec"
+];
 
 // True only for Linux packages that include the Wazuh agent (not Metricbeat-only).
 function linuxAuditApplies() {
@@ -626,6 +648,14 @@ function linuxAuditPatch() {
   });
   s += "    printf '%s\\n' '## Kernel module, mount and time changes (64-bit syscalls)'\n";
   AUDIT_SYSCALLS.forEach(function(r){ s += "    printf '%s\\n' '" + r + "'\n"; });
+  s += "    printf '%s\\n' '## Extended auditd keys (PAM, network, credential access, web/docker config)'\n";
+  AUDIT_EXTRA_WATCHES.forEach(function(g){
+    g.paths.forEach(function(p){
+      s += "    audit_add_watch " + p + " " + g.perm + " " + g.key + "\n";
+    });
+  });
+  s += "    printf '%s\\n' '## Extended syscall rules (setuid/setgid, file permission, ptrace, watched execs)'\n";
+  AUDIT_EXTRA_SYSCALLS.forEach(function(r){ s += "    printf '%s\\n' '" + r + "'\n"; });
   s += "  } > \"$AUDIT_TMP\"\n";
   s += "  sudo install -m 0640 \"$AUDIT_TMP\" \"$AUDIT_RULES_FILE\"\n";
   s += "  rm -f \"$AUDIT_TMP\"\n";
